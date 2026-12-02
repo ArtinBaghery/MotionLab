@@ -1,10 +1,9 @@
 'use strict';
 // World coordinates use the jet's wingspan and course distance as independent units.
-function inCave(z){return Math.floor(z/sectorLength)%2===1;}
 function pathBend(z){return [.54*Math.sin(z*.0037),.26*Math.sin(z*.0051)];}
 function coursePoint(w,h,z,x,y,dist){
  const q=1/(1+(z-dist)/158),[bx,by]=pathBend(z),[hereX,hereY]=pathBend(dist);
- return [w*(.5+.39*(x+bx-hereX)*q),h*(horizon+q*(jetDepth-horizon-.32*(y+by-hereY)))];
+ return [w*(.5+.39*(x+bx-hereX-player)*q),h*(horizon+q*(jetDepth-horizon-.32*(y+by-hereY-altitude)))];
 }
 const rockSegments=24,rockStep=38;
 function rockPoint(w,h,z,i,dist){
@@ -36,9 +35,8 @@ function ring(w,h,g,dist,active){
 function drawCoast(w,h,dist,gates){
  const layers=[];
  // Include bands that pass behind the aircraft, so the mouth expands beyond the viewport.
- for(let z=Math.floor((dist-98)/rockStep)*rockStep;z<dist+far;z+=rockStep){
-  if(z<0||!inCave(z+.5))continue;
-  const start=Math.max(z,dist-98);
+ for(let z=Math.floor((dist-150)/rockStep)*rockStep;z<dist+far;z+=rockStep){
+  const start=Math.max(z,dist-150);
   if(start<z+rockStep)layers.push({z:z+rockStep*.5,draw:()=>caveBand(w,h,start,z+rockStep,dist)});
  }
  gates.forEach((g,i)=>layers.push({z:g.z,draw:()=>ring(w,h,g,dist,i===0)}));
@@ -66,8 +64,8 @@ for(const s of [-1,1]){
  for(let i=0;i<count;i++){const pipe=(k,z,r)=>[s*.26+r*Math.cos(k*2*Math.PI/count),-.08+r*Math.sin(k*2*Math.PI/count),z];
   aircraftFace([pipe(i,-1.4,.15),pipe(i+1,-1.4,.15),pipe(i+1,-.38,.21),pipe(i,-.38,.21)],[85,99,110]);}
 }
-function drawAircraft(w,h,x,y,roll,pitch,boost,t){
- const scale=Math.min(w*.085,h*.115,81),cx=w*(.5+.39*x),cy=h*(jetDepth-.32*y);
+function drawAircraft(w,h,roll,pitch,boost,t){
+ const scale=Math.min(w*.085,h*.115,81),cx=w*.5,cy=h*jetDepth;
  const p=pitch+.26,r=-roll,ya=roll*.49,sa=Math.sin(ya),ca=Math.cos(ya);
  function transform([a,b,c]){
   const u=a*ca+c*sa,z=c*ca-a*sa;

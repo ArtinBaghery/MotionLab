@@ -12,7 +12,7 @@ The browser downloads pinned MediaPipe runtimes and model files on first use. Fi
 
 ## Jet Run
 
-Move one palm left, right, up or down to steer a three-dimensional jet through a coastal cave course. Enter each illuminated ring and leave clearance around the rock walls. The next ring glows mint. Later rings glow amber. Open-water stretches give you room to boost.
+Move one palm left, right, up or down to steer a three-dimensional jet through a continuous rock tunnel with a centered chase camera. Enter each illuminated ring and leave clearance around the rock walls. The next ring glows mint. Later rings glow amber. Your first palm position sets your steering center. Missed rings cost the bonus but let you keep flying.
 
 Close your hand briefly and open it to ignite nitro for 1.65 seconds. Nitro recharges five seconds after ignition. Each gate earns 100 points, plus one point for every five units flown. The browser remembers the best completed run. Use the arrow keys, WASD, or drag to steer without a camera. Space or the Nitro button boosts.
 

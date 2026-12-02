@@ -28,6 +28,12 @@ for(let i=0;i<sides;i++){
  [[lower[i],lower[j],[0,1.08,0]],i%3,i+4]);
 }
 function rotate([x,y,z]){const a=view.yaw,b=view.pitch,c=view.roll;let u=x*Math.cos(a)+z*Math.sin(a),v=z*Math.cos(a)-x*Math.sin(a),w=y*Math.cos(b)-v*Math.sin(b);return [u*Math.cos(c)-w*Math.sin(c),u*Math.sin(c)+w*Math.cos(c),v*Math.cos(b)+y*Math.sin(b)];}
+let inspectFacets=false;
+const facetToggle=byId('facetToggle');
+facetToggle.onclick=()=>{
+ inspectFacets=!inspectFacets;
+ facetToggle.setAttribute('aria-pressed',String(inspectFacets));
+};
 let last=0;
 function render(now){
  let W=scene.clientWidth,H=scene.clientHeight,dpr=Math.min(devicePixelRatio||1,2);
@@ -53,7 +59,7 @@ function render(now){
  const a=ring(i*tau/120),b=ring((i+1)*tau/120);
  items.push({pts:[project(a),project(b)],z:(a[2]+b[2])/2,line:r===1?'rgba(234,184,100,'+(.47+view.power*.45)+')':'rgba(107,224,210,'+(.30+view.power*.65)+')',dot:i===(Math.floor(now/85)+r*34)%120});}
  items.sort((a,b)=>a.z-b.z);
- for(const item of items){ctx.beginPath();item.pts.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));if(item.fill){ctx.closePath();ctx.fillStyle=item.fill;ctx.fill();}ctx.strokeStyle=item.line;ctx.lineWidth=item.fill?.7:1+view.power;ctx.stroke();if(item.dot){const [x,y]=item.pts[0];ctx.beginPath();ctx.arc(x,y,2.7+view.power,0,tau);ctx.fillStyle='#fcdf99';ctx.fill();}}
+ for(const item of items){ctx.beginPath();item.pts.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));if(item.fill){ctx.closePath();ctx.fillStyle=item.fill;ctx.fill();}ctx.strokeStyle=item.fill&&inspectFacets?"#baffeb":item.line;ctx.lineWidth=item.fill?(inspectFacets?1.8:.7):1+view.power;ctx.stroke();if(item.dot){const [x,y]=item.pts[0];ctx.beginPath();ctx.arc(x,y,2.7+view.power,0,tau);ctx.fillStyle='#fcdf99';ctx.fill();}}
  // Small specular flares follow the crown as it turns.
  for(let i=0;i<table.length;i+=3){
   const v=rotate(table[i]), strength=Math.max(0,Math.sin(now*.0018+i)*v[2]);
@@ -64,3 +70,4 @@ function render(now){
  }
  requestAnimationFrame(render);
 }requestAnimationFrame(render);
+
