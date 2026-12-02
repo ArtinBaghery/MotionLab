@@ -29,9 +29,10 @@ function facade(seed){
 const skins=Array.from({length:8},(_,i)=>facade(i));
 function tower(w,h,z,side,row,dist){
  const seed=Math.floor(z/blockLength)*13+side*7+row*31;
- const x=side*(2.45+row*1.7+noise(seed)*.55),outer=x+side*(.8+noise(seed+1)*.9);
+ const x=side*(2.65+row*2.35+noise(seed)*1.65),outer=x+side*(.8+noise(seed+1)*.9);
  const top=.8+noise(seed+2)*4.7+row*.7,bottom=-3.6,end=z+88;
  if(end<=dist-115)return;
+ if(row===0&&noise(seed+12)<.19)return; // A cross street opens the view into the next block.
  const near=Math.max(z,dist-115);
  const pt=(depth,a,b)=>coursePoint(w,h,depth,a,b,dist);
  const a=pt(near,x,top),b=pt(end,x,top),c=pt(near,outer,top),d=pt(end,outer,top);
@@ -51,7 +52,15 @@ function tower(w,h,z,side,row,dist){
   pen.drawImage(skin,Math.min(a[0],c[0]),c[1],Math.abs(c[0]-a[0]),frontFloor[1]-c[1]);
   polygon([a,c,frontFloor,floorA],'rgba(7,12,35,.30)');
  }
- polygon([a,b,d,c],'#506080');
+ if(top<altitude)polygon([a,b,d,c],'#506080');
+ if(noise(seed+5)>.54){
+  const center=(x+outer)/2,depth=z+42;
+  if(depth>dist-100){
+   const foot=pt(depth,center,top),tip=pt(depth,center,top+.48);
+   pen.strokeStyle='#374860';pen.lineWidth=1.5;pen.beginPath();pen.moveTo(...foot);pen.lineTo(...tip);pen.stroke();
+   pen.fillStyle='#ff93b9';pen.fillRect(tip[0]-1,tip[1]-1,2,2);
+  }
+ }
  const haze=.64*Math.min(1,Math.max(0,(z-dist)/far));
  polygon([a,b,floorB,floorA],'rgba(154,149,207,'+haze+')');
 }
@@ -63,6 +72,13 @@ function drawCity(w,h,dist,gates){
  const skyFill=pen.createLinearGradient(0,0,0,h);
  skyFill.addColorStop(0,'#506990');skyFill.addColorStop(.42,'#a7b3db');skyFill.addColorStop(.62,'#9b93c4');skyFill.addColorStop(1,'#282344');
  pen.fillStyle=skyFill;pen.fillRect(0,0,w,h);
+ // The far skyline remains visible across the open intersections.
+ for(let i=0;i<64;i++){
+  const bw=w*(.008+.015*noise(i+91)),x=w*(i/60-.03)-player*w*.008;
+  const roof=h*(.41-.095*noise(i+19));
+  pen.fillStyle=i%3?'#8999bd':'#8192b6';pen.fillRect(x,roof,bw,h*.49-roof);
+  if(i%5===0)pen.fillRect(x+bw*.48,roof-h*.017,1,h*.017);
+ }
  // Lanes of light below cloud level carry the eye to the horizon.
  for(const side of [-1,1]){
   const rail=[];
