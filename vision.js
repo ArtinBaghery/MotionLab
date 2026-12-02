@@ -1,19 +1,29 @@
 'use strict';
 const video=byId('video'),camera=byId('camera'),overlay=byId('overlay'),ink=overlay.getContext('2d');
-window.motionModelBase='https://cdn.jsdelivr.net/npm/@mediapipe/holistic@0.5.1675471629/';
-const engineBase=new URL(window.motionModelBase || 'engine/',document.baseURI).href;
-let session=null,scriptReady=null,grip=false,anchor=null,lastSide='',neutralWidth=null;
+const holisticPackage = '@mediapipe/holistic@0.5.1675471629/';
+const engineBase = 'https://cdn.jsdelivr.net/npm/' + holisticPackage;
+let session=null,scriptReady=null,grip=false,anchor=null,lastSide='';
+const faceReader = window.flightInput ? null : new FaceReadout();
+const calibrate = byId('calibrate');
+if (calibrate) calibrate.onclick = () => faceReader.reset();
 const statusText=t=>{byId('status').textContent=t;};
 function loadModelScript(){
  if(window.Holistic)return Promise.resolve();
- if(!scriptReady)scriptReady=new Promise((resolve,reject)=>{const s=document.createElement('script');s.src=window.motionModelBase ? engineBase+'holistic.js' : 'holistic.js';s.onload=resolve;s.onerror=()=>{scriptReady=null;s.remove();reject(Error('script'));};document.head.appendChild(s);});return scriptReady;
+ if(!scriptReady)scriptReady=new Promise((resolve,reject)=>{
+  const script=document.createElement('script');
+  script.src=engineBase+'holistic.js';
+  script.onload=resolve;
+  script.onerror=()=>{scriptReady=null;script.remove();reject(Error('model'));};
+  document.head.appendChild(script);
+ });
+ return scriptReady;
 }
 function stop(message){
- const old=session;session=null;
- if(old){clearTimeout(old.timer);old.stream?.getTracks().forEach(t=>t.stop());if(!old.busy)closeModel(old);}
+ const old=session;session=null;video.classList.remove('active');
+ if(old){clearTimeout(old.timer);cancelAnimationFrame(old.frame||0);old.stream?.getTracks().forEach(t=>t.stop());if(!old.busy)closeModel(old);}
  video.srcObject=null;ink.clearRect(0,0,overlay.width,overlay.height);byId('idle').hidden=false;
  camera.textContent='Enable camera';statusText(message);if(window.flightInput){window.flightInput(null);}else{byId('action').textContent='Drag to rotate';}
- if(!window.flightInput){byId('bodyState').textContent=byId('face').textContent='—';view.power=0;}grip=false;anchor=null;lastSide='';neutralWidth=null;
+ if(!window.flightInput){byId('bodyState').textContent=byId('face').textContent='—';view.power=0;}grip=false;anchor=null;lastSide='';faceReader?.reset();if(calibrate)calibrate.hidden=true;
 }
 function closeModel(run){if(run.model&&!run.closed){run.closed=true;Promise.resolve(run.model.close()).catch(()=>{});}}
 const edges=[[0,1,2,3,4],[0,5,6,7,8],[5,9,10,11,12],[9,13,14,15,16],[13,17,18,19,20],[0,17]];
@@ -36,10 +46,11 @@ function results(r){
  const raised=(w,s)=>pose&&pose[w].visibility>.55&&pose[s].visibility>.55&&pose[w].y<pose[s].y-.055;
  const arms=Number(!!raised(15,11))+Number(!!raised(16,12));
  view.power=arms===2?1:0;byId('bodyState').textContent=pose?['In frame','One hand raised','Both hands raised'][arms]:'Out of frame';
- let expression='Out of frame';if(f){const width=dist(f[61],f[291])/Math.max(.001,dist(f[234],f[454]));neutralWidth??=width;
- const lift=(f[13].y+f[14].y-f[61].y-f[291].y)/Math.max(.001,dist(f[61],f[291]));
- expression=dist(f[13],f[14])/Math.max(.001,dist(f[61],f[291]))>.21?'Mouth open':(width>neutralWidth*1.07||width>.38)&&lift>.06?'Possible smile':'Neutral';}
- else neutralWidth=null;byId('face').textContent=expression;
+ if(session?.body){
+  byId('face').textContent=faceReader.read(f,dist,performance.now());
+  calibrate.hidden=false;
+  if(f) skeleton(f,[[33,159,133,145,33],[362,386,263,374,362],[61,13,291,14,61],[70,105,107],[336,334,300]],'#ffba8f');
+ }
  const side=lastSide&&r[lastSide]?lastSide:r.rightHandLandmarks?'rightHandLandmarks':'leftHandLandmarks',hand=r[side];
  if(!hand){anchor=null;grip=false;lastSide='';byId('action').textContent='Show your palm';return;}
  if(side!==lastSide){anchor=null;grip=false;}lastSide=side;
@@ -52,22 +63,74 @@ function results(r){
  if(open){view.tx=clamp((.5-hand[9].x)*3,-1,1);view.ty=clamp((hand[9].y-.5)*3,-1,1);}
  byId('action').textContent=open?'Moving diamond':'Holding position';}
 }
+const trackingMode=byId('trackingMode');
+const handPackage='@mediapipe/tasks-vision@0.10.22-rc.20250304';
+const modelUrl='https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+async function handModel(run){
+ const sources=[['https://cdn.jsdelivr.net/npm/'+handPackage+'/',modelUrl],['https://unpkg.com/'+handPackage+'/',modelUrl]];
+ for(const [base,externalModel] of sources){
+  if(session!==run)return;
+  try{
+   const {FilesetResolver,HandLandmarker}=await import(base+'vision_bundle.mjs');
+   const files=await FilesetResolver.forVisionTasks(base+'wasm');
+   const tracker=await HandLandmarker.createFromOptions(files,{baseOptions:{modelAssetPath:externalModel,delegate:'CPU'},runningMode:'VIDEO',numHands:1,minHandDetectionConfidence:.45,minHandPresenceConfidence:.45,minTrackingConfidence:.5});
+   if(session!==run){tracker.close();return;}
+   return tracker;
+  }catch(error){run.loadError=error;}
+ }
+ throw Error('model');
+}
+function cameraError(e){
+ if(e.name==='NotAllowedError'||e.name==='SecurityError')return 'Camera access is blocked. Open this page in Chrome or Safari and allow Camera in site settings.';
+ if(e.name==='NotFoundError')return 'No camera found. Connect a webcam or use touch and keyboard.';
+ if(e.name==='NotReadableError')return 'Camera is busy. Close other camera apps and try again.';
+ if(e.message==='unsupported')return 'Open this page directly in a browser using HTTPS or localhost.';
+ if(e.message==='model')return 'Could not load tracking files. Check your connection and enable the camera again.';
+ return 'Camera tracking could not start. Try Hands mode in a current browser.';
+}
 async function start(){
- const run={};session=run;camera.textContent='Stop camera';statusText('Waiting for camera permission…');
+ const run={ready:false,body:trackingMode?.value==='body'};session=run;
+ camera.textContent='Stop camera';statusText('Waiting for camera permission…');
  try{
- if(!navigator.mediaDevices?.getUserMedia)throw Error('unsupported');
- const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:640},height:{ideal:480}},audio:false});
- if(session!==run){stream.getTracks().forEach(t=>t.stop());return;}run.stream=stream;video.srcObject=stream;await video.play();if(session!==run)return;
- stream.getVideoTracks()[0].onended=()=>{if(session===run)stop('Camera disconnected.');};
- byId('idle').hidden=true;statusText('Loading motion tracking…');run.timer=setTimeout(()=>{if(session===run)stop('Loading timed out. Check your connection and try again.');},120000);
- await loadModelScript();if(session!==run)return;
- run.model=new Holistic({locateFile:file=>engineBase+file});run.model.setOptions({modelComplexity:0,smoothLandmarks:true,enableSegmentation:false,minDetectionConfidence:.55,minTrackingConfidence:.55});
- run.model.onResults(r=>{if(session===run){if(!run.ready){clearTimeout(run.timer);run.ready=true;statusText('Tracking active. Keep your shoulders and hands in view.');}results(r);}});
- let previous=-1;
- async function frame(){if(session!==run)return;if(video.readyState>=2&&previous!==video.currentTime){previous=video.currentTime;run.busy=true;
- try{await run.model.send({image:video});}catch{if(session===run)stop('Tracking failed. Check your connection and WebGL support.');}finally{run.busy=false;if(session!==run)closeModel(run);}}
- if(session===run)requestAnimationFrame(frame);}frame();
- }catch(e){if(session===run)stop(e.name==='NotAllowedError'?'Camera permission denied. Allow access in your browser settings.':e.name==='NotFoundError'?'No camera found. Touch and keyboard controls are available.':e.name==='NotReadableError'?'Camera is busy. Close other camera apps and try again.':'Camera could not start. Check camera access and use HTTPS or localhost.');}
+  if(!navigator.mediaDevices?.getUserMedia)throw Error('unsupported');
+  const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'user'},width:{ideal:640},height:{ideal:480},frameRate:{ideal:24}},audio:false});
+  if(session!==run){stream.getTracks().forEach(t=>t.stop());return;}
+  run.stream=stream;video.muted=true;video.srcObject=stream;await video.play();
+  if(session!==run)return;
+  video.classList.add('active');byId('idle').hidden=true;
+  stream.getVideoTracks()[0].onended=()=>{if(session===run)stop('Camera disconnected.');};
+  statusText('Camera connected. Loading tracking files…');
+  run.timer=setTimeout(()=>{if(session===run)stop('Tracking timed out. Check your connection and try again.');},90000);
+  if(run.body){
+   await loadModelScript();if(session!==run)return;
+   run.model=new Holistic({locateFile:file=>engineBase+file});
+   run.model.setOptions({modelComplexity:0,smoothLandmarks:true,enableSegmentation:false,minDetectionConfidence:.45,minTrackingConfidence:.5});
+   run.model.onResults(r=>{if(session===run){if(!run.ready){clearTimeout(run.timer);run.ready=true;statusText('Tracking active. Face the camera and relax your face for calibration.');}results(r);}});
+  }else{
+   run.model=await handModel(run);if(session!==run)return;
+  }
+  let previousTime=-1,lastFrame=-Infinity;
+  async function frame(now){
+   if(session!==run)return;
+   if(video.readyState>=2&&video.currentTime!==previousTime&&now-lastFrame>=48){
+    previousTime=video.currentTime;lastFrame=now;run.busy=true;
+    try{
+     if(run.body)await run.model.send({image:video});
+     else{
+      const data=run.model.detectForVideo(video,now),hand=data.landmarks[0];
+      clearTimeout(run.timer);results({rightHandLandmarks:hand});
+      if(!window.flightInput){byId('face').textContent=byId('bodyState').textContent='Full body mode';}
+      const hint=hand?'Hand tracked':'Show one hand, palm facing the camera';
+      if(run.hint!==hint){statusText(hint);run.hint=hint;}
+     }
+    }catch{if(session===run)stop(run.body?'Full body tracking failed. Select Hands mode and try again.':'Tracking stopped. Enable the camera to retry.');}
+    finally{run.busy=false;if(session!==run)closeModel(run);}
+   }
+   if(session===run)run.frame=requestAnimationFrame(frame);
+  }
+  run.frame=requestAnimationFrame(frame);
+ }catch(e){if(session===run)stop(cameraError(e));}
 }
 camera.onclick=()=>session?stop('Camera off.'):start();
+trackingMode?.addEventListener('change',()=>{if(session){stop('Switching tracking mode…');start();}});
 window.addEventListener('pagehide',()=>{if(session)stop('Camera off.');});
