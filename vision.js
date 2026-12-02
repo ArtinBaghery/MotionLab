@@ -22,8 +22,8 @@ function stop(message){
  const old=session;session=null;video.classList.remove('active');
  if(old){clearTimeout(old.timer);cancelAnimationFrame(old.frame||0);old.stream?.getTracks().forEach(t=>t.stop());if(!old.busy)closeModel(old);}
  video.srcObject=null;ink.clearRect(0,0,overlay.width,overlay.height);byId('idle').hidden=false;
- camera.textContent='Enable camera';statusText(message);if(window.flightInput){window.flightTrackingReady=false;window.flightInput(null);}else{byId('action').textContent='Drag to rotate';}
- if(!window.flightInput){byId('bodyState').textContent=byId('face').textContent='—';view.power=0;}grip=false;anchor=null;lastSide='';faceReader?.reset();if(calibrate)calibrate.hidden=true;
+ camera.textContent='Enable camera';statusText(message);if(window.flightInput){window.flightTrackingReady=false;window.flightInput(null);}else if(window.puzzleInput){window.puzzleInput(null);}else{byId('action').textContent='Drag to rotate';}
+ if(!window.flightInput&&!window.puzzleInput){byId('bodyState').textContent=byId('face').textContent='—';view.power=0;}grip=false;anchor=null;lastSide='';faceReader?.reset();if(calibrate)calibrate.hidden=true;
 }
 function closeModel(run){if(run.model&&!run.closed){run.closed=true;Promise.resolve(run.model.close()).catch(()=>{});}}
 const edges=[[0,1,2,3,4],[0,5,6,7,8],[5,9,10,11,12],[9,13,14,15,16],[13,17,18,19,20],[0,17]];
@@ -45,6 +45,23 @@ function results(r){
  }
  const raised=(w,s)=>pose&&pose[w].visibility>.55&&pose[s].visibility>.55&&pose[w].y<pose[s].y-.055;
  const arms=Number(!!raised(15,11))+Number(!!raised(16,12));
+ if(window.puzzleInput){
+  const motions=new Set(),now=performance.now();
+  const face=faceReader.read(f,dist,now);
+  face.split(' · ').forEach(label=>motions.add(label));
+  if(arms===1)motions.add('One arm');
+  if(arms===2)motions.add('Both arms');
+  for(const hand of [r.leftHandLandmarks,r.rightHandLandmarks]){
+   if(!hand)continue;
+   const ratios=[8,12,16,20].map(i=>dist(hand[i],hand[0])/Math.max(.001,dist(hand[i-2],hand[0])));
+   if(ratios.filter(v=>v>1.17).length>=3)motions.add('Open palm');
+   if(ratios.filter(v=>v<1.04).length>=3)motions.add('Fist');
+   if(dist(hand[4],hand[8])<.33*dist(hand[5],hand[17]))motions.add('Pinch');
+  }
+  calibrate.hidden=false;
+  window.puzzleInput(motions,now,faceReader.baseline!==null);
+  return;
+ }
  view.power=arms===2?1:0;byId('bodyState').textContent=pose?['In frame','One hand raised','Both hands raised'][arms]:'Out of frame';
  if(session?.body){
   byId('face').textContent=faceReader.read(f,dist,performance.now());
@@ -89,7 +106,7 @@ function cameraError(e){
  return 'Camera tracking could not start. Try Hands mode in a current browser.';
 }
 async function start(){
- const run={ready:false,body:trackingMode?.value==='body'};session=run;
+ const run={ready:false,body:!!window.puzzleInput||trackingMode?.value==='body'};session=run;
  camera.textContent='Stop camera';statusText('Waiting for camera permission…');
  try{
   if(!navigator.mediaDevices?.getUserMedia)throw Error('unsupported');

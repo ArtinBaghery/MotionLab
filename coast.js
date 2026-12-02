@@ -163,7 +163,7 @@ for(const s of [-1,1]){
   aircraftFace([pipe(i,-1.4,.15),pipe(i+1,-1.4,.15),pipe(i+1,-.38,.21),pipe(i,-.38,.21)],[85,99,110]);}
 }
 // A soft cross-section fades both across the plume and along its length.
-function exhaustTexture(){
+function exhaustTexture(hot=false){
  const tile=document.createElement('canvas');
  tile.width=80;tile.height=192;
  const c=tile.getContext('2d'),pixels=c.createImageData(tile.width,tile.height);
@@ -175,15 +175,15 @@ function exhaustTexture(){
    const core=Math.exp(-radius*radius*9-depth*5);
    const bands=.83+.17*Math.cos(45*depth)*Math.exp(-depth*4);
    const i=(y*tile.width+x)*4;
-   pixels.data[i]=92+154*core+65*depth;
-   pixels.data[i+1]=123+130*core-65*depth;
-   pixels.data[i+2]=255;
+   pixels.data[i]=hot?255:92+154*core+65*depth;
+   pixels.data[i+1]=hot?104+145*core-46*depth:123+130*core-65*depth;
+   pixels.data[i+2]=hot?32+183*core:255;
    pixels.data[i+3]=240*glow*bands*(1-depth)**1.45*Math.min(1,depth*90);
   }
  }
  c.putImageData(pixels,0,0);return tile;
 }
-const exhaustSprite=exhaustTexture();
+const exhaustSprite=exhaustTexture(),nitroSprite=exhaustTexture(true);
 function drawAircraft(w,h,roll,pitch,boost,t){
  const scale=Math.min(w*.118,h*.14,106),cx=w*.5,cy=h*jetDepth;
  const p=pitch,r=-roll,ya=roll*.49,sa=Math.sin(ya),ca=Math.cos(ya);
@@ -205,11 +205,12 @@ function drawAircraft(w,h,roll,pitch,boost,t){
   const thrust=boost>0?Math.min(1,boost/.32,(nitroDuration-boost)/.18):0;
   const flutter=1+.034*Math.sin(t*21+s)+.018*Math.sin(t*37+2*s);
   const length=scale*(.78+1.74*thrust)*flutter;
-  const width=scale*(.52+.12*thrust);
+  const width=scale*(.84+.25*thrust);
   pen.save();pen.translate(ex,ey);pen.rotate(-roll*.38+.016*Math.sin(t*13+s));
   pen.drawImage(exhaustSprite,-width/2,-scale*.035,width,length);
+  if(thrust>0){pen.globalAlpha=thrust;pen.drawImage(nitroSprite,-width/2,-scale*.035,width,length);}
   pen.globalCompositeOperation='lighter';pen.globalAlpha=.6;
-  pen.drawImage(exhaustSprite,-width*.30,-scale*.035,width*.6,length*.48);
+  pen.drawImage(thrust>.5?nitroSprite:exhaustSprite,-width*.30,-scale*.035,width*.6,length*.48);
   pen.restore();
  }
 }
