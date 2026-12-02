@@ -57,7 +57,7 @@ function results(r){
  const span=Math.max(.015,dist(hand[5],hand[17])),gap=dist(hand[4],hand[8])/span;
  grip=gap<(grip?.44:.30);const x=1-hand[8].x,y=hand[8].y;
  if(grip){if(anchor){const dx=clamp(x-anchor.x,-.12,.12),dy=clamp(y-anchor.y,-.12,.12);
- view.yaw+=dx*7;view.pitch+=dy*6;view.roll+=((anchor.x-anchor.cx)*dy-(anchor.y-anchor.cy)*dx)*14;anchor.x=x;anchor.y=y;}
+ aim.yaw+=dx*7;aim.pitch+=dy*6;aim.roll+=((anchor.x-anchor.cx)*dy-(anchor.y-anchor.cy)*dx)*14;anchor.x=x;anchor.y=y;}
  else anchor={x,y,cx:1-hand[0].x,cy:hand[0].y};view.manual=true;byId('action').textContent='Rotating';}
  else {anchor=null;const open=[8,12,16,20].filter(i=>dist(hand[i],hand[0])>dist(hand[i-2],hand[0])*1.15).length>=3;
  if(open){view.tx=clamp((.5-hand[9].x)*3,-1,1);view.ty=clamp((hand[9].y-.5)*3,-1,1);}

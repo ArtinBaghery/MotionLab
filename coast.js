@@ -162,6 +162,28 @@ for(const s of [-1,1]){
  for(let i=0;i<count;i++){const pipe=(k,z,r)=>[s*.26+r*Math.cos(k*2*Math.PI/count),-.08+r*Math.sin(k*2*Math.PI/count),z];
   aircraftFace([pipe(i,-1.4,.15),pipe(i+1,-1.4,.15),pipe(i+1,-.38,.21),pipe(i,-.38,.21)],[85,99,110]);}
 }
+// A soft cross-section fades both across the plume and along its length.
+function exhaustTexture(){
+ const tile=document.createElement('canvas');
+ tile.width=80;tile.height=192;
+ const c=tile.getContext('2d'),pixels=c.createImageData(tile.width,tile.height);
+ for(let y=0;y<tile.height;y++){
+  const depth=y/(tile.height-1),width=.36+.24*Math.sin(depth*3.7);
+  for(let x=0;x<tile.width;x++){
+   const radius=(2*x/(tile.width-1)-1)/width;
+   const glow=Math.exp(-radius*radius*2.7);
+   const core=Math.exp(-radius*radius*9-depth*5);
+   const bands=.83+.17*Math.cos(45*depth)*Math.exp(-depth*4);
+   const i=(y*tile.width+x)*4;
+   pixels.data[i]=92+154*core+65*depth;
+   pixels.data[i+1]=123+130*core-65*depth;
+   pixels.data[i+2]=255;
+   pixels.data[i+3]=240*glow*bands*(1-depth)**1.45*Math.min(1,depth*90);
+  }
+ }
+ c.putImageData(pixels,0,0);return tile;
+}
+const exhaustSprite=exhaustTexture();
 function drawAircraft(w,h,roll,pitch,boost,t){
  const scale=Math.min(w*.118,h*.14,106),cx=w*.5,cy=h*jetDepth;
  const p=pitch,r=-roll,ya=roll*.49,sa=Math.sin(ya),ca=Math.cos(ya);
@@ -179,9 +201,15 @@ function drawAircraft(w,h,roll,pitch,boost,t){
   polygon(f.points.map(project),'rgb('+f.color.map(v=>Math.round(v*light)).join(',')+')');
  }
  for(const s of [-1,1]){
-  const [ex,ey]=project(transform([s*.26,-.08,-1.42])),len=(boost>0?2.45:.72)*scale*(1+.07*Math.sin(t*35+s)),rad=scale*.135;
-  const fire=pen.createLinearGradient(ex,ey,ex,ey+len);fire.addColorStop(0,'#f1ffff');fire.addColorStop(.18,'#c7ffff');fire.addColorStop(.42,'#fc5eea');fire.addColorStop(1,'#fe36cd00');
-  pen.save();pen.shadowColor='#ff36d5';pen.shadowBlur=boost>0?27:9;
-  polygon([[ex-rad,ey],[ex+rad,ey],[ex+rad*.48,ey+len*.6],[ex+roll*len*.26,ey+len],[ex-rad*.45,ey+len*.65]],fire);pen.restore();
+  const [ex,ey]=project(transform([s*.26,-.08,-1.42]));
+  const thrust=boost>0?Math.min(1,boost/.32,(nitroDuration-boost)/.18):0;
+  const flutter=1+.034*Math.sin(t*21+s)+.018*Math.sin(t*37+2*s);
+  const length=scale*(.78+1.74*thrust)*flutter;
+  const width=scale*(.52+.12*thrust);
+  pen.save();pen.translate(ex,ey);pen.rotate(-roll*.38+.016*Math.sin(t*13+s));
+  pen.drawImage(exhaustSprite,-width/2,-scale*.035,width,length);
+  pen.globalCompositeOperation='lighter';pen.globalAlpha=.6;
+  pen.drawImage(exhaustSprite,-width*.30,-scale*.035,width*.6,length*.48);
+  pen.restore();
  }
 }
