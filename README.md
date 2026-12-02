@@ -12,9 +12,9 @@ The browser downloads pinned MediaPipe runtimes and model files on first use. Fi
 
 ## Jet Run
 
-Move one palm left, right, up or down to steer a three-dimensional jet through a continuous rock tunnel with a centered chase camera. Enter each illuminated ring and leave clearance around the rock walls. The next ring glows mint. Later rings glow amber. Your first palm position sets your steering center. Missed rings cost the bonus but let you keep flying.
+Move one palm left, right, up or down to steer a three-dimensional jet between skyscrapers with a centered chase camera. Cruise speed rises with flight time, and each ring is farther from the previous one. Five seconds without hand movement end a camera-controlled flight. The next ring glows mint. Later rings glow pink. Your first palm position sets your steering center. Missed rings cost the bonus but let you keep flying.
 
-Close your hand briefly and open it to ignite nitro for 1.65 seconds. Nitro recharges five seconds after ignition. Each gate earns 100 points, plus one point for every five units flown. The browser remembers the best completed run. Use the arrow keys, WASD, or drag to steer without a camera. Space or the Nitro button boosts.
+Close your hand briefly and open it to ignite nitro for 4.5 seconds. Nitro recharges nine seconds after ignition. Each gate earns 100 points, plus one point for every five units flown. The browser remembers the best completed run. Use the arrow keys, WASD, or drag to steer without a camera. Space or the Nitro button boosts.
 
 ## Crystal Orbit
 

@@ -22,7 +22,7 @@ function stop(message){
  const old=session;session=null;video.classList.remove('active');
  if(old){clearTimeout(old.timer);cancelAnimationFrame(old.frame||0);old.stream?.getTracks().forEach(t=>t.stop());if(!old.busy)closeModel(old);}
  video.srcObject=null;ink.clearRect(0,0,overlay.width,overlay.height);byId('idle').hidden=false;
- camera.textContent='Enable camera';statusText(message);if(window.flightInput){window.flightInput(null);}else{byId('action').textContent='Drag to rotate';}
+ camera.textContent='Enable camera';statusText(message);if(window.flightInput){window.flightTrackingReady=false;window.flightInput(null);}else{byId('action').textContent='Drag to rotate';}
  if(!window.flightInput){byId('bodyState').textContent=byId('face').textContent='—';view.power=0;}grip=false;anchor=null;lastSide='';faceReader?.reset();if(calibrate)calibrate.hidden=true;
 }
 function closeModel(run){if(run.model&&!run.closed){run.closed=true;Promise.resolve(run.model.close()).catch(()=>{});}}
@@ -118,7 +118,7 @@ async function start(){
      if(run.body)await run.model.send({image:video});
      else{
       const data=run.model.detectForVideo(video,now),hand=data.landmarks[0];
-      clearTimeout(run.timer);results({rightHandLandmarks:hand});
+      clearTimeout(run.timer);if(window.flightInput)window.flightTrackingReady=true;results({rightHandLandmarks:hand});
       if(!window.flightInput){byId('face').textContent=byId('bodyState').textContent='Full body mode';}
       const hint=hand?'Hand tracked':'Show one hand, palm facing the camera';
       if(run.hint!==hint){statusText(hint);run.hint=hint;}
