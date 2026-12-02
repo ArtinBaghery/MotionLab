@@ -39,7 +39,8 @@ function tower(w,h,z,side,row,dist){
  const floorA=pt(near,x,bottom),floorB=pt(end,x,bottom);
  const skin=skins[Math.floor(noise(seed+6)*skins.length)];
  // Thin vertical strips retain perspective along the receding window rows.
- const strips=8;
+ if(Math.max(a[0],b[0],c[0],d[0])<0||Math.min(a[0],b[0],c[0],d[0])>w)return;
+ const strips=Math.max(1,Math.min(8,Math.ceil(Math.abs(b[0]-a[0])/18)));
  for(let i=0;i<strips;i++){
   const depth=near+(end-near)*i/strips,depth2=near+(end-near)*(i+1)/strips;
   const u=pt(depth,x,top),v=pt(depth2,x,top),base=pt(depth,x,bottom);
@@ -101,14 +102,43 @@ function drawCity(w,h,dist,gates){
  gates.forEach((g,i)=>layers.push({z:g.z,draw:()=>ring(w,h,g,dist,i===0)}));
  layers.sort((a,b)=>b.z-a.z);for(const layer of layers)layer.draw();
 }
+// Paint the illuminated rims once. Only their projected size changes in flight.
+function gateArtwork(accent){
+ const tile=document.createElement('canvas');
+ tile.width=tile.height=512;
+ const c=tile.getContext('2d');
+ c.translate(256,256);
+ function arc(radius,start,end,width,color){
+  c.beginPath();c.arc(0,0,radius,start,end);c.strokeStyle=color;c.lineWidth=width;c.stroke();
+ }
+ const turn=Math.PI*2;
+ c.shadowColor=accent;c.shadowBlur=15;
+ arc(216,0,turn,4,accent);c.shadowBlur=0;
+ for(let i=0;i<8;i++){
+  const angle=i*turn/8;
+  arc(211,angle+.028,angle+turn/8-.028,13,'#253754');
+  arc(215,angle+.045,angle+turn/8-.06,3,accent);
+  arc(205,angle+.09,angle+.36,2,'#eeffff');
+  c.save();c.rotate(angle);
+  c.fillStyle=accent;c.beginPath();c.moveTo(223,-7);c.lineTo(211,-4);
+  c.lineTo(201,0);c.lineTo(211,4);c.lineTo(223,7);c.closePath();c.fill();
+  c.restore();
+ }
+ return tile;
+}
+const activeGate=gateArtwork('#66fff1'),distantGate=gateArtwork('#ef9fff');
 function ring(w,h,g,dist,active){
- const center=coursePoint(w,h,g.z,g.lane,g.alt,dist),side=coursePoint(w,h,g.z,g.lane+g.gap,g.alt,dist),top=coursePoint(w,h,g.z,g.lane,g.alt+g.gap,dist);
- const rx=Math.abs(side[0]-center[0]),ry=Math.abs(top[1]-center[1]);
- pen.save();pen.translate(...center);pen.scale(rx,ry);
- pen.beginPath();pen.arc(0,0,1,0,Math.PI*2);pen.lineWidth=.09;pen.strokeStyle='#303c43';pen.stroke();
- pen.lineWidth=.044;pen.strokeStyle=active?'#88fff6':'#ff9fea';pen.setLineDash([.32,.08]);pen.stroke();pen.setLineDash([]);
- for(let k=0;k<4;k++){const a=k*Math.PI/2;pen.fillStyle='#ffedc5';pen.fillRect(Math.cos(a)-.04,Math.sin(a)-.04,.08,.08);}
- pen.restore();
+ const center=coursePoint(w,h,g.z,g.lane,g.alt,dist);
+ const perspective=1/(1+(g.z-dist)/158);
+ const rx=w*.39*perspective*g.gap,ry=h*.32*perspective*g.gap;
+ const artScale=256/211;
+ pen.drawImage(active?activeGate:distantGate,center[0]-rx*artScale,center[1]-ry*artScale,2*rx*artScale,2*ry*artScale);
+ if(active){
+  pen.save();pen.translate(...center);pen.scale(rx,ry);
+  pen.rotate(flightClock*.85);pen.strokeStyle='#e7ffff';pen.lineWidth=.014;
+  for(let i=0;i<3;i++){pen.rotate(Math.PI*2/3);pen.beginPath();pen.arc(0,0,1.075,0,.32);pen.stroke();}
+  pen.restore();
+ }
 }
 // A closed fuselage loft, twin nacelles, raised canopy and swept wings share one body frame.
 const jetFaces=[];
@@ -134,13 +164,13 @@ for(const s of [-1,1]){
 }
 function drawAircraft(w,h,roll,pitch,boost,t){
  const scale=Math.min(w*.118,h*.14,106),cx=w*.5,cy=h*jetDepth;
- const p=pitch+.49,r=-roll,ya=roll*.49,sa=Math.sin(ya),ca=Math.cos(ya);
+ const p=pitch,r=-roll,ya=roll*.49,sa=Math.sin(ya),ca=Math.cos(ya);
  function transform([a,b,c]){
   const u=a*ca+c*sa,z=c*ca-a*sa;
   const v=b*Math.cos(p)+z*Math.sin(p),d=z*Math.cos(p)-b*Math.sin(p);
   return [u*Math.cos(r)-v*Math.sin(r),v*Math.cos(r)+u*Math.sin(r),d];
  }
- function project([a,b,c]){const k=6/(6+c);return [cx+scale*a*k,cy-scale*(b+c*.20)*k];}
+ function project([a,b,c]){const k=6/(6+c);return [cx+scale*a*k,cy-scale*(b+c*.10)*k];}
  const faces=jetFaces.map(f=>{const points=f.points.map(transform);return{points,color:f.color,z:points.reduce((s,v)=>s+v[2],0)/points.length};}).sort((a,b)=>b.z-a.z);
  for(const f of faces){
   const [a,b,c]=f.points,dx=b.map((v,i)=>v-a[i]),dy=c.map((v,i)=>v-a[i]);

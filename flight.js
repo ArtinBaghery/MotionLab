@@ -43,11 +43,11 @@ function fillCourse(){
  while(nextGate<distance+far){
 
    gates.push({z:nextGate,lane:.95*Math.sin(nextGate*.006),alt:.72*Math.sin(nextGate*.004+.4),gap:.66});
-  nextGate+=210+nextGate*.012;
+  nextGate+=450+460*(1-Math.exp(-nextGate/5800));
  }
 }
 function begin(){
- distance=passed=player=target=bank=boost=recharge=0;nextGate=200;palmOrigin=null;handPilot=false;activityPoint=null;if(window.flightTrackingReady)armHandTimer();gates=[];keys.clear();clearGesture();
+ distance=passed=player=target=bank=boost=recharge=0;nextGate=330;palmOrigin=null;handPilot=false;activityPoint=null;if(window.flightTrackingReady)armHandTimer();gates=[];keys.clear();clearGesture();
  altitude=targetAltitude=pitch=flightClock=0;lastPass=-100;phase='flying';fillCourse();byId('brief').hidden=true;byId('pause').hidden=false;byId('pause').textContent='Pause';
 }
 function pauseFlight(){if(!['flying','paused'].includes(phase))return;
@@ -84,10 +84,10 @@ function step(dt){
  const oldAlt=altitude;
  targetAltitude=clamp(targetAltitude+vertical*dt*2.35,-verticalLimit,verticalLimit);
  altitude+=(targetAltitude-altitude)*(1-Math.exp(-dt*9));
- pitch+=(clamp((altitude-oldAlt)/Math.max(.001,dt)*.20,-.35,.35)-pitch)*(1-Math.exp(-dt*8));
+ pitch+=(clamp((altitude-oldAlt)/Math.max(.001,dt)*.13,-.21,.21)-pitch)*(1-Math.exp(-dt*8));
  target=clamp(target+direction*dt*2.7,-lateralLimit,lateralLimit);const old=player;
  player+=(target-player)*(1-Math.exp(-dt*9));bank+=(clamp((player-old)/Math.max(.001,dt)*.3,-.48,.48)-bank)*(1-Math.exp(-dt*8));
- const cruise=105+195*(1-Math.exp(-flightClock/95));
+ const cruise=145+345*(1-Math.exp(-flightClock/14));
  distance+=dt*cruise*(boost>0?1.95:1);boost=Math.max(0,boost-dt);recharge=Math.max(0,recharge-dt);
  if(handPilot&&performance.now()-activityTime>=5000){finish('No hand movement detected for five seconds.');return;}
  while(gates.length&&distance>=gates[0].z){
@@ -102,7 +102,8 @@ function polygon(points,color,edge){
  if(edge){pen.strokeStyle=edge;pen.lineWidth=1;pen.stroke();}
 }
 function frame(now){
- const dt=Math.min(.05,(now-previous)/1000);previous=now;step(dt);
+ let elapsed=previous?Math.min(.15,(now-previous)/1000):0;previous=now;
+ while(elapsed>0){const dt=Math.min(elapsed,1/60);step(dt);elapsed-=dt;}
  const w=sky.clientWidth,h=sky.clientHeight,dpr=Math.min(devicePixelRatio||1,2);
  if(sky.width!==Math.round(w*dpr)||sky.height!==Math.round(h*dpr)){sky.width=Math.round(w*dpr);sky.height=Math.round(h*dpr);}
  pen.setTransform(dpr,0,0,dpr,0,0);const t=now/1000;pen.fillStyle='#283b50';pen.fillRect(0,0,w,h);
@@ -110,6 +111,11 @@ function frame(now){
  if(boost>0&&phase==='flying'){for(let i=0;i<28;i++){const a=i*2.4,q=(i*.31+t*1.8)%1;
  pen.strokeStyle='rgba(185,252,255,'+q*.6+')';pen.beginPath();pen.moveTo(w*(.5+Math.cos(a)*q*.8),h*(horizon+Math.sin(a)*q));pen.lineTo(w*(.5+Math.cos(a)*(q+.09)*.8),h*(horizon+Math.sin(a)*(q+.09)));pen.stroke();}}
  drawAircraft(w,h,bank,pitch,boost,t);byId('score').textContent=score();byId('sector').textContent=1+Math.floor(distance/sectorLength);
+ const passAge=flightClock-lastPass;
+ if(phase==='flying'&&passAge<.42){
+  const progress=passAge/.42;pen.save();pen.globalAlpha=(1-progress)*.42;pen.strokeStyle='#94ffef';pen.lineWidth=2;
+  pen.beginPath();pen.ellipse(w*.5,h*jetDepth,w*(.10+progress*.45),h*(.09+progress*.40),0,0,Math.PI*2);pen.stroke();pen.restore();
+ }
  byId('charge').value=1-recharge/nitroCycle;byId('nitro').disabled=phase!=='flying'||recharge>0;byId('nitro').textContent=boost>0?'Boosting':recharge>0?'Charging · '+Math.ceil(recharge)+'s':'Nitro · Space';
  const idleSeconds=(performance.now()-activityTime)/1000;
  byId('feedback').textContent=phase!=='flying'?'':handPilot&&idleSeconds>=2?'Move your hand · '+Math.max(1,Math.ceil(5-idleSeconds))+'s':flightClock-lastPass<.9?'Ring cleared +100':'';
