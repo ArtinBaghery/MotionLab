@@ -2,7 +2,7 @@
 
 Two motion-controlled browser experiments built with JavaScript, Canvas 2D and MediaPipe Holistic.
 
-[Open Crystal Orbit](https://artin-orbit-hand-studio.scholarlypaper1.chatgpt.site/) · [Play Jet Run](https://artin-orbit-hand-studio.scholarlypaper1.chatgpt.site/flight.html)
+[Open Crystal Orbit](https://artinbaghery.github.io/MotionLab/) · [Play Jet Run](https://artinbaghery.github.io/MotionLab/flight.html)
 
 ## Crystal Orbit
 
@@ -22,7 +22,7 @@ From the directory containing index.html, run:
 python -m http.server 8000
 ```
 
-Open http://localhost:8000. Camera access requires browser permission and HTTPS or localhost. The GitHub edition downloads the pinned MediaPipe Holistic 0.5.1675471629 runtime from jsDelivr when the camera is enabled. The hosted studio bundles the model locally. Frames are processed in the browser. The manual controls work without loading the tracking model.
+Open http://localhost:8000. Camera access requires browser permission and HTTPS or localhost. The GitHub edition downloads the pinned MediaPipe Holistic 0.5.1675471629 runtime from jsDelivr when the camera is enabled. The alternate hosted studio bundles the model locally. Frames are processed in the browser. The manual controls work without loading the tracking model.
 
 ## Source
 
