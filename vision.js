@@ -3,7 +3,7 @@ const video=byId('video'),camera=byId('camera'),overlay=byId('overlay'),ink=over
 const holisticPackage = '@mediapipe/holistic@0.5.1675471629/';
 const engineBase = 'https://cdn.jsdelivr.net/npm/' + holisticPackage;
 let session=null,scriptReady=null,grip=false,anchor=null,lastSide='';
-const faceReader = (window.flightInput||window.penInput) ? null : new FaceReadout();
+const faceReader = (window.arcadeInput||window.flightInput||window.penInput) ? null : new FaceReadout();
 const calibrate = byId('calibrate');
 if (calibrate) calibrate.onclick = () => faceReader.reset();
 const statusText=t=>{byId('status').textContent=t;};
@@ -22,8 +22,8 @@ function stop(message){
  const old=session;session=null;video.classList.remove('active');
  if(old){clearTimeout(old.timer);cancelAnimationFrame(old.frame||0);old.stream?.getTracks().forEach(t=>t.stop());if(!old.busy)closeModel(old);}
  video.srcObject=null;ink.clearRect(0,0,overlay.width,overlay.height);byId('idle').hidden=false;
- camera.textContent='Enable camera';statusText(message);if(window.flightInput){window.flightTrackingReady=false;window.flightInput(null);}else if(window.penInput){window.penInput(null);}else if(window.puzzleInput){window.puzzleInput(null);}else{byId('action').textContent='Drag to rotate';}
- if(!window.flightInput&&!window.penInput&&!window.puzzleInput){byId('bodyState').textContent=byId('face').textContent='—';view.power=0;}grip=false;anchor=null;lastSide='';faceReader?.reset();if(calibrate)calibrate.hidden=true;
+ camera.textContent='Enable camera';statusText(message);if(window.arcadeInput){window.arcadeInput(null);}else if(window.flightInput){window.flightTrackingReady=false;window.flightInput(null);}else if(window.penInput){window.penInput(null);}else if(window.puzzleInput){window.puzzleInput(null);}else{byId('action').textContent='Drag to rotate';}
+ if(!window.arcadeInput&&!window.flightInput&&!window.penInput&&!window.puzzleInput){byId('bodyState').textContent=byId('face').textContent='—';view.power=0;}grip=false;anchor=null;lastSide='';faceReader?.reset();if(calibrate)calibrate.hidden=true;
 }
 function closeModel(run){if(run.model&&!run.closed){run.closed=true;Promise.resolve(run.model.close()).catch(()=>{});}}
 const edges=[[0,1,2,3,4],[0,5,6,7,8],[5,9,10,11,12],[9,13,14,15,16],[13,17,18,19,20],[0,17]];
@@ -36,6 +36,7 @@ function results(r){
  ink.clearRect(0,0,W,H);const pose=r.poseLandmarks,f=r.faceLandmarks;
  skeleton(pose,[[15,13,11,12,14,16],[11,23,24,12]],'#ffc875');skeleton(r.leftHandLandmarks,edges,'#65ffe1');skeleton(r.rightHandLandmarks,edges,'#65ffe1');
  const dist=(a,b)=>Math.hypot((a.x-b.x)*W/H,a.y-b.y);
+ if(window.arcadeInput){window.arcadeInput(r,dist);return;}
  if(window.penInput){window.penInput(r.rightHandLandmarks||r.leftHandLandmarks,dist);return;}
  if(window.flightInput){
   const side=lastSide&&r[lastSide]?lastSide:r.rightHandLandmarks?'rightHandLandmarks':'leftHandLandmarks';
@@ -107,7 +108,7 @@ function cameraError(e){
  return 'Camera tracking could not start. Try Hands mode in a current browser.';
 }
 async function start(){
- const run={ready:false,body:!!window.puzzleInput||trackingMode?.value==='body'};session=run;
+ const run={ready:false,body:!!window.arcadeInput||!!window.puzzleInput||trackingMode?.value==='body'};session=run;
  camera.textContent='Stop camera';statusText('Waiting for camera permission…');
  try{
   if(!navigator.mediaDevices?.getUserMedia)throw Error('unsupported');
@@ -123,7 +124,7 @@ async function start(){
    await loadModelScript();if(session!==run)return;
    run.model=new Holistic({locateFile:file=>engineBase+file});
    run.model.setOptions({modelComplexity:0,smoothLandmarks:true,enableSegmentation:false,minDetectionConfidence:.45,minTrackingConfidence:.5});
-   run.model.onResults(r=>{if(session===run){if(!run.ready){clearTimeout(run.timer);run.ready=true;statusText('Tracking active. Face the camera and relax your face for calibration.');}results(r);}});
+   run.model.onResults(r=>{if(session===run){if(!run.ready){clearTimeout(run.timer);run.ready=true;statusText(window.arcadeInput?'Tracking active.': 'Tracking active. Face the camera and relax your face for calibration.');}results(r);}});
   }else{
    run.model=await handModel(run);if(session!==run)return;
   }
