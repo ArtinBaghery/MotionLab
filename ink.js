@@ -27,12 +27,62 @@ let state='flat',started=0,releaseQueued=false,owner=null,pinched=false,fistSinc
 let tip={x:.48,y:.53},target={...tip},stroke=null,pointer=null,lastFrame=0;
 const clamp=n=>Math.max(0,Math.min(1,n));
 function label(text){if(byId('penStatus').textContent!==text)byId('penStatus').textContent=text;}
-function stopStroke(){stroke=null;}
+const base=document.createElement('canvas'),marks=document.createElement('canvas');
+for(const layer of [base,marks]){layer.width=paper.width;layer.height=paper.height;}
+base.getContext('2d').drawImage(paper,0,0);
+const pigment=marks.getContext('2d'),historyStrokes=[],redoStack=[];
+let previewDirty=false,cameraAnchor=null,lastObservation=0,pendingPinch=null;
+function controls(){
+ byId('undo').disabled=state!=='flat'||!historyStrokes.length;
+ byId('redo').disabled=state!=='flat'||!redoStack.length;
+}
+function paintStroke(ctx,item){
+ const pts=item.points,last=pts.at(-1),first=pts[0];
+ ctx.save();ctx.globalCompositeOperation=item.tool==='eraser'?'destination-out':'source-over';
+ ctx.strokeStyle=ctx.fillStyle=item.color;ctx.lineWidth=item.width;ctx.lineCap=ctx.lineJoin='round';
+ ctx.beginPath();
+ if(pts.length===1){ctx.arc(first.x,first.y,item.width/2,0,Math.PI*2);ctx.fill();}
+ else{
+  ctx.moveTo(first.x,first.y);
+  if(item.tool!=='line')for(let i=1;i<pts.length-1;i++){
+   const a=pts[i],b=pts[i+1];ctx.quadraticCurveTo(a.x,a.y,(a.x+b.x)/2,(a.y+b.y)/2);
+  }
+  ctx.lineTo(last.x,last.y);ctx.stroke();
+ }
+ ctx.restore();
+}
+function compose(){
+ previewDirty=false;
+ sheet.drawImage(base,0,0);sheet.drawImage(marks,0,0);
+ if(!stroke)return;
+ if(stroke.tool==='eraser'){
+  sheet.save();sheet.strokeStyle=sheet.fillStyle=sheet.createPattern(base,'no-repeat');
+  paintStroke(sheet,{...stroke,color:sheet.strokeStyle,tool:'pen'});sheet.restore();
+ }else paintStroke(sheet,stroke);
+}
+function stopStroke(){
+ if(!stroke)return;
+ paintStroke(pigment,stroke);historyStrokes.push(stroke);redoStack.length=0;stroke=null;compose();controls();
+}
+function edit(back){
+ if(state!=='flat')return;stopStroke();
+ const from=back?historyStrokes:redoStack,to=back?redoStack:historyStrokes;
+ if(!from.length)return;to.push(from.pop());pigment.clearRect(0,0,marks.width,marks.height);
+ for(const item of historyStrokes)paintStroke(pigment,item);
+ compose();controls();
+}
+byId('undo').onclick=()=>edit(true);byId('redo').onclick=()=>edit(false);
+byId('tool').onchange=stopStroke;
+window.addEventListener('keydown',e=>{
+ if(!(e.ctrlKey||e.metaKey)||!['z','y'].includes(e.key.toLowerCase())||state!=='flat')return;
+ e.preventDefault();edit(e.key.toLowerCase()==='z'&&!e.shiftKey);
+});
 function transition(next,now){
  state=next;started=now;stopStroke();fistSince=openSince=null;pinched=false;
  byId('discard').disabled=next==='folding'||next==='tossing'||next==='arriving';
  byId('discard').textContent=next==='ball'?'Toss paper':'Crumple paper';
  label({flat:'Pen ready',folding:'Crumpling…',ball:'Open your palm to toss',tossing:'Paper away!',arriving:'Fresh sheet'}[next]);
+ cameraAnchor=null;pendingPinch=null;controls();
  if(next==='folding')releaseQueued=false;
 }
 byId('discard').onclick=()=>{if(state==='flat')transition('folding',performance.now());else if(state==='ball')transition('tossing',performance.now());};
@@ -42,22 +92,23 @@ function pageRect(){
  return {x:(w-width)/2,y:(h-height)/2,w:width,h:height};
 }
 function writePoint(){
- const x=tip.x*paper.width,y=tip.y*paper.height;
  if(!stroke)return;
- sheet.fillStyle=sheet.strokeStyle=color;sheet.lineCap='round';sheet.lineWidth=size*paper.width/pageRect().w;
- if(stroke.x===undefined){sheet.beginPath();sheet.arc(x,y,sheet.lineWidth/2,0,Math.PI*2);sheet.fill();}
- else{sheet.beginPath();sheet.moveTo(stroke.x,stroke.y);sheet.lineTo(x,y);sheet.stroke();}
- stroke={x,y};
+ const point={x:tip.x*paper.width,y:tip.y*paper.height},pts=stroke.points,prev=pts.at(-1);
+ if(prev&&Math.hypot(point.x-prev.x,point.y-prev.y)<.65)return;
+ if(stroke.tool==='line'&&pts.length===2)pts[1]=point;else pts.push(point);
+ previewDirty=true;
 }
-function position(x,y,writing){
- target={x:clamp(x),y:clamp(y)};
- if(!writing){stopStroke();return;}
- if(!stroke){tip={...target};stroke={};writePoint();}
+function startStroke(){
+ if(!stroke){stroke={points:[],tool:byId('tool').value,color,width:size*paper.width/pageRect().w};writePoint();}
 }
 window.penInput=(hand,dist)=>{
  if(pointer!==null)return;
  const now=performance.now();
- if(!hand){if(owner==='camera')stopStroke();pinched=false;fistSince=openSince=null;return;}
+ if(!hand||lastObservation&&now-lastObservation>300){
+  if(owner==='camera')stopStroke();owner=null;cameraAnchor=null;pendingPinch=null;pinched=false;fistSince=openSince=null;
+  target={...tip};if(!hand)return;
+ }
+ lastObservation=now;
  owner='camera';
  const spread=[8,12,16,20].map(i=>dist(hand[i],hand[0])/Math.max(.001,dist(hand[i-2],hand[0])));
  const fist=spread.every(v=>v<1.10),open=spread.filter(v=>v>1.16).length>=3;
@@ -68,28 +119,40 @@ window.penInput=(hand,dist)=>{
   return;
  }
  if(state!=='flat')return;
- if(fist){pinched=false;stopStroke();fistSince??=now;
+ if(fist){cameraAnchor=null;pendingPinch=null;pinched=false;stopStroke();fistSince??=now;
   if(now-fistSince>=360)transition('folding',now);return;}
  fistSince=null;
- pinched=gap<(pinched?.43:.29);
- if(!pinched&&!open){stopStroke();label('Pen lifted');return;}
- const x=pinched?(hand[4].x+hand[8].x)/2:hand[9].x,y=pinched?(hand[4].y+hand[8].y)/2:hand[9].y;
- position((.88-x)/.76,(y-.12)/.76,pinched);
+ const wantsPinch=gap<(pinched?.48:.29);
+ if(wantsPinch!==pinched){
+  pendingPinch??=now;
+  if(now-pendingPinch<55)return;
+  pinched=wantsPinch;pendingPinch=null;cameraAnchor=null;
+ }else pendingPinch=null;
+ if(!pinched){stopStroke();if(!open){cameraAnchor=null;return;}}
+ // Rebase at the visible nib on a grip change or tracking recovery.
+ const x=1-hand[8].x,y=hand[8].y;
+ if(!cameraAnchor){cameraAnchor={x,y,tx:tip.x,ty:tip.y};target={...tip};}
+ const tx=clamp(cameraAnchor.tx+(x-cameraAnchor.x)/.68),ty=clamp(cameraAnchor.ty+(y-cameraAnchor.y)/.68);
+ const delta=Math.hypot(tx-target.x,ty-target.y);
+ if(delta>.0018){const gain=.34+.56*Math.min(1,delta/.045);target.x+=(tx-target.x)*gain;target.y+=(ty-target.y)*gain;}
+ if(pinched)startStroke();
  label(pinched?'Writing':'Palm · move only');
 };
 function pointerPosition(e,writing){
  const box=desk.getBoundingClientRect(),r=pageRect();
- position((e.clientX-box.left-r.x)/r.w,(e.clientY-box.top-r.y)/r.h,writing);
- if(writing){tip={...target};writePoint();}
+ target={x:clamp((e.clientX-box.left-r.x)/r.w),y:clamp((e.clientY-box.top-r.y)/r.h)};
+ tip={...target};
+ if(writing){startStroke();writePoint();}
 }
 desk.onpointerdown=e=>{
  if(state!=='flat'||pointer!==null)return;
  const box=desk.getBoundingClientRect(),r=pageRect(),x=e.clientX-box.left,y=e.clientY-box.top;
  if(x<r.x||y<r.y||x>r.x+r.w||y>r.y+r.h)return;
- stopStroke();fistSince=null;pinched=false;owner='pointer';pointer=e.pointerId;desk.setPointerCapture(pointer);
+ stopStroke();fistSince=null;pinched=false;cameraAnchor=null;pendingPinch=null;owner='pointer';pointer=e.pointerId;desk.setPointerCapture(pointer);
  pointerPosition(e,true);label('Writing');
 };
-desk.onpointermove=e=>{if(state==='flat'&&(pointer===e.pointerId||pointer===null&&owner!=='camera'))pointerPosition(e,pointer===e.pointerId);};
+desk.onpointermove=e=>{if(state==='flat'&&(pointer===e.pointerId||pointer===null&&owner!=='camera')){const samples=e.getCoalescedEvents?.();for(const sample of samples?.length?samples:[e])pointerPosition(sample,pointer===e.pointerId);}};
+desk.onpointerup=e=>{if(pointer===e.pointerId&&state==='flat')pointerPosition(e,true);};
 desk.onlostpointercapture=()=>{pointer=null;stopStroke();label('Pen lifted');};
 // Each triangular patch keeps the ink drawn on its part of the sheet as the sheet folds.
 const grid=6,patches=[];
@@ -117,7 +180,7 @@ function foldedPage(r,fold){
 // A turned brass nib and lacquered barrel share one three-dimensional body.
 const sections=[[0,.6,'#32383a'],[5,2,'#d7ad60'],[18,4.4,'#c5a36d'],[19,5,'#223f44'],[39,5,'#1c373a'],[40,5.4,'#bba46a'],[43,5.4,'#af955c'],[44,5.2,'#285859'],[108,5.2,'#245355'],[110,5.6,'#bca26a'],[114,4.4,'#b29a6d'],[116,3.8,'#305353']];
 function drawPen(x,y,r,time){
- const k=Math.min(1.35,r.w/560),tilt=-.76+.045*Math.sin(time*.001);
+ const k=Math.min(1.35,r.w/560),tilt=-.76;
  brush.save();brush.translate(x,y);brush.rotate(tilt);brush.scale(k,k);
  brush.shadowColor='rgba(44,34,21,.28)';brush.shadowBlur=6;brush.shadowOffsetY=3;
  for(let j=1;j<sections.length;j++){
@@ -137,8 +200,15 @@ function frame(now){
  brush.setTransform(dpr,0,0,dpr,0,0);brush.clearRect(0,0,w,h);
  const r=pageRect(),age=now-started;
  if(state==='folding'&&age>=560)transition(releaseQueued?'tossing':'ball',now);
- else if(state==='tossing'&&age>=680){freshSheet();transition('arriving',now);}
+ else if(state==='tossing'&&age>=680){historyStrokes.length=redoStack.length=0;pigment.clearRect(0,0,marks.width,marks.height);compose();transition('arriving',now);}
  else if(state==='arriving'&&age>=500)transition('flat',now);
+ if(state==='flat'&&owner==='camera'){
+  if(now-lastObservation>300){stopStroke();cameraAnchor=null;pinched=false;target={...tip};}
+  const blend=1-Math.exp(-Math.min(.08,(now-lastFrame)/1000)*28);
+  tip.x+=(target.x-tip.x)*blend;tip.y+=(target.y-tip.y)*blend;
+  if(owner==='camera'&&stroke)writePoint();
+ }
+ if(previewDirty)compose();
  const t=now-started;
  brush.save();brush.translate(w/2,h/2);
  if(state==='flat'||state==='arriving'){
@@ -154,9 +224,6 @@ function frame(now){
  }
  brush.restore();
  if(state==='flat'){
-  const blend=1-Math.exp(-Math.min(.08,(now-lastFrame)/1000)*28);
-  tip.x+=(target.x-tip.x)*blend;tip.y+=(target.y-tip.y)*blend;
-  if(owner==='camera'&&stroke)writePoint();
   drawPen(r.x+tip.x*r.w,r.y+tip.y*r.h,r,now);
  }
  lastFrame=now;requestAnimationFrame(frame);
