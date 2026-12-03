@@ -66,11 +66,11 @@ signs.forEach(([name,glyph,color],i)=>{
  byId('pads').append(btn);
 });
 document.addEventListener('keydown',e=>{if(!e.repeat&&/^[1-6]$/.test(e.key))submitSign(Number(e.key)-1);});
-function classify(h,d){
+function classify(h){
  if(!h)return null;
- const scale=d(h[0],h[9]);if(scale<.025)return null;
- const [i,m,r,p]=[8,12,16,20].map(t=>d(h[t],h[0])>d(h[t-2],h[0])*1.15);
- if(d(h[4],h[8])<scale*.27&&(m||r||p))return 3;
+ const scale=h.length;if(scale<.025)return null;
+ const [i,m,r,p]=h.fingers.map(ratio=>ratio>1.15);
+ if(h.pinchGap<scale*.27&&(m||r||p))return 3;
  if(i&&m&&r&&p)return 2;
  if(i&&m&&!r&&!p)return 1;
  if(i&&!m&&!r&&p)return 5;
@@ -78,12 +78,12 @@ function classify(h,d){
  if(!i&&!m&&!r&&!p)return 0;
  return null;
 }
-window.arcadeInput=(result,d)=>{
- const sign=classify(result?.rightHandLandmarks||result?.leftHandLandmarks,d),now=performance.now();
+MotionTracking.connect({mode:'body',onFrame({hand,now}){
+ const sign=classify(hand);
  if(held!==sign){held=sign;since=now;return;}
  if(now-since<180)return;
  if(sign===null||phase!=='input'){latched=false;return;}
  if(latched===sign)return;
  latched=sign;submitSign(sign);
-};
+}});
 controls();

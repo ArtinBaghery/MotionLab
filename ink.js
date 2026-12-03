@@ -101,18 +101,17 @@ function writePoint(){
 function startStroke(){
  if(!stroke){stroke={points:[],tool:byId('tool').value,color,width:size*paper.width/pageRect().w};writePoint();}
 }
-window.penInput=(hand,dist)=>{
+MotionTracking.connect({onFrame({hand,now}){
  if(pointer!==null)return;
- const now=performance.now();
  if(!hand||lastObservation&&now-lastObservation>300){
   if(owner==='camera')stopStroke();owner=null;cameraAnchor=null;pendingPinch=null;pinched=false;fistSince=openSince=null;
   target={...tip};if(!hand)return;
  }
  lastObservation=now;
  owner='camera';
- const spread=[8,12,16,20].map(i=>dist(hand[i],hand[0])/Math.max(.001,dist(hand[i-2],hand[0])));
+ const spread=hand.fingers;
  const fist=spread.every(v=>v<1.10),open=spread.filter(v=>v>1.16).length>=3;
- const gap=dist(hand[4],hand[8])/Math.max(.015,dist(hand[5],hand[17]));
+ const gap=hand.pinchRatio;
  if(state==='ball'||state==='folding'){
   if(open&&gap>.45){openSince??=now;if(now-openSince>=100){if(state==='ball')transition('tossing',now);else releaseQueued=true;}}
   else openSince=null;
@@ -130,14 +129,14 @@ window.penInput=(hand,dist)=>{
  }else pendingPinch=null;
  if(!pinched){stopStroke();if(!open){cameraAnchor=null;return;}}
  // Rebase at the visible nib on a grip change or tracking recovery.
- const x=1-hand[8].x,y=hand[8].y;
+ const x=hand.tip.x,y=hand.tip.y;
  if(!cameraAnchor){cameraAnchor={x,y,tx:tip.x,ty:tip.y};target={...tip};}
  const tx=clamp(cameraAnchor.tx+(x-cameraAnchor.x)/.68),ty=clamp(cameraAnchor.ty+(y-cameraAnchor.y)/.68);
  const delta=Math.hypot(tx-target.x,ty-target.y);
  if(delta>.0018){const gain=.34+.56*Math.min(1,delta/.045);target.x+=(tx-target.x)*gain;target.y+=(ty-target.y)*gain;}
  if(pinched)startStroke();
  label(pinched?'Writing':'Palm · move only');
-};
+}});
 function pointerPosition(e,writing){
  const box=desk.getBoundingClientRect(),r=pageRect();
  target={x:clamp((e.clientX-box.left-r.x)/r.w),y:clamp((e.clientY-box.top-r.y)/r.h)};

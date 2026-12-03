@@ -13,17 +13,18 @@ let palmOrigin=null,activityPoint=null,handPilot=false,activityTime=0;
 function armHandTimer(){
  if(!handPilot){handPilot=true;activityTime=performance.now();activityPoint=null;}
 }
-window.flightTrackingReady=false;
+let trackingReady=false;
 let gates=[],nextGate=0,lastClosed=0,armed=false,lastHandTime=0;
 const score=()=>Math.floor(distance/5)+passed*100;
 function clearGesture(){lastClosed=0;armed=false;lastHandTime=0;}
-window.flightInput=(hand,dist)=>{
- const now=performance.now();
- if(phase==='flying'&&window.flightTrackingReady)armHandTimer();
+MotionTracking.connect({onFrame({hand,handChanged,active,now}){
+ trackingReady=active;
+ if(handChanged){palmOrigin=null;activityPoint=null;clearGesture();}
+ if(phase==='flying'&&trackingReady)armHandTimer();
  if(!hand||phase!=='flying'){palmOrigin=null;activityPoint=null;clearGesture();byId('gesture').textContent='Drag or use arrow keys to fly';return;}
  if(lastHandTime&&now-lastHandTime>650){palmOrigin=null;clearGesture();}
- lastHandTime=now;const palm=[0,5,9,13,17];
- const cx=palm.reduce((sum,i)=>sum+hand[i].x,0)/5,cy=palm.reduce((sum,i)=>sum+hand[i].y,0)/5;
+ lastHandTime=now;
+ const {x:cx,y:cy}=hand.center;
  armHandTimer();
  if(!activityPoint||Math.hypot(cx-activityPoint.x,cy-activityPoint.y)>.018){
   activityPoint={x:cx,y:cy};activityTime=now;
@@ -32,12 +33,12 @@ window.flightInput=(hand,dist)=>{
  const steer=delta=>Math.sign(delta)*Math.max(0,Math.abs(delta)-.016)*3.7;
  target=clamp(palmOrigin.lane+2*steer(palmOrigin.x-cx),-lateralLimit,lateralLimit);
  targetAltitude=clamp(palmOrigin.height+1.65*steer(palmOrigin.y-cy),-verticalLimit,verticalLimit);
- const fingers=[8,12,16,20].map(i=>dist(hand[i],hand[0])/Math.max(.001,dist(hand[i-2],hand[0])));
+ const fingers=hand.fingers;
  if(fingers.filter(v=>v<1.04).length>=3){if(!lastClosed)lastClosed=now;if(now-lastClosed>=130)armed=true;}
  else if(fingers.filter(v=>v>1.17).length>=3){if(armed)ignite();armed=false;lastClosed=0;}
  else if(!armed)lastClosed=0;
  byId('gesture').textContent=armed?'Open hand to boost':'Hand steering';
-};
+}});
 function ignite(){if(phase==='flying'&&recharge<=0){boost=nitroDuration;recharge=nitroCycle;}}
 function fillCourse(){
  while(nextGate<distance+far){
@@ -47,7 +48,7 @@ function fillCourse(){
  }
 }
 function begin(){
- distance=passed=player=target=bank=boost=recharge=0;nextGate=330;palmOrigin=null;handPilot=false;activityPoint=null;if(window.flightTrackingReady)armHandTimer();gates=[];keys.clear();clearGesture();
+ distance=passed=player=target=bank=boost=recharge=0;nextGate=330;palmOrigin=null;handPilot=false;activityPoint=null;if(trackingReady)armHandTimer();gates=[];keys.clear();clearGesture();
  altitude=targetAltitude=pitch=flightClock=0;lastPass=-100;phase='flying';fillCourse();byId('brief').hidden=true;byId('pause').hidden=false;byId('pause').textContent='Pause';
 }
 function pauseFlight(){if(!['flying','paused'].includes(phase))return;
@@ -119,6 +120,6 @@ function frame(now){
  byId('charge').value=1-recharge/nitroCycle;byId('nitro').disabled=phase!=='flying'||recharge>0;byId('nitro').textContent=boost>0?'Boosting':recharge>0?'Charging · '+Math.ceil(recharge)+'s':'Nitro · Space';
  const idleSeconds=(performance.now()-activityTime)/1000;
  byId('feedback').textContent=phase!=='flying'?'':handPilot&&idleSeconds>=2?'Move your hand · '+Math.max(1,Math.ceil(5-idleSeconds))+'s':flightClock-lastPass<.9?'Ring cleared +100':'';
- byId('video').classList.toggle('active',!!byId('video').srcObject);requestAnimationFrame(frame);
+ requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

@@ -28,18 +28,18 @@ const byId=id=>document.getElementById(id);
   }
   waves.push({x:px,y:py,t:now});armed=false;
  }
- window.penInput=(h,d)=>{
+ MotionTracking.connect({onFrame({hand:h}){
   if(pointer!==null)return;
   tracked=!!h;if(!h){mode='Free orbit';pinched=open=armed=false;return;}
-  tx=1-h[9].x;ty=h[9].y;
-  const size=Math.max(.02,d(h[0],h[9])),gap=d(h[4],h[8])/size;
+  tx=1-h.points[9].x;ty=h.points[9].y;
+  const size=Math.max(.02,h.length),gap=h.pinchGap/size;
   pinched=gap<(pinched ? .40 : .27);
-  const extended=[8,12,16,20].filter(i=>d(h[i],h[0])>d(h[i-2],h[0])*1.15).length;
-  const spread=extended===4&&d(h[8],h[20])/size>.74&&!pinched;
+  const extended=h.extended;
+  const spread=extended===4&&h.fingerSpan/size>.74&&!pinched;
   if(pinched||extended<=2)armed=true;
   if(spread&&!open&&armed)burst();
   open=spread;mode=pinched?'Black hole':spread?'Repulsion':extended<=2?'Attraction':'Orbit';
- };
+ }});
  function locate(e){const r=pad.getBoundingClientRect();tx=Math.max(0,Math.min(1,(e.clientX-r.left)/r.width));ty=Math.max(0,Math.min(1,(e.clientY-r.top)/r.height));}
  pad.onpointerdown=e=>{if(pointer!==null)return;pointer=e.pointerId;pad.setPointerCapture(pointer);locate(e);mode='Black hole';};
  pad.onpointermove=e=>{if(pointer===e.pointerId||(!tracked&&e.pointerType==='mouse'&&pointer===null)){locate(e);if(pointer===null)mode='Orbit';}};

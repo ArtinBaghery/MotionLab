@@ -38,12 +38,12 @@ const byId=id=>document.getElementById(id);
   targetPitch=clamp(height);targetVolume=clamp(level);
   if(!active){pitch=targetPitch;volume=targetVolume;}active=true;
  }
- window.penInput=(h,d)=>{
+ MotionTracking.connect({onFrame({hand:h}){
   if(pointer!==null||document.hidden)return;
   if(!h){silence();return;}
-  const palm=(h[5].y+h[17].y+h[0].y)/3;
-  input((.89-palm)/.78,(d(h[5],h[17])-.048)/.21);
- };
+  const palm=(h.points[5].y+h.points[17].y+h.points[0].y)/3;
+  input((.89-palm)/.78,(h.width-.048)/.21);
+ }});
  function point(e){const r=pad.getBoundingClientRect();input(1-(e.clientY-r.top)/r.height,(e.clientX-r.left)/r.width);}
  pad.onpointerdown=e=>{if(pointer!==null)return;pointer=e.pointerId;pad.setPointerCapture(pointer);point(e);};
  pad.onpointermove=e=>{if(e.pointerId===pointer)point(e);};

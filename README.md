@@ -2,13 +2,38 @@
 
 [Crystal Orbit](https://artinbaghery.github.io/MotionLab/) · [Jet Run](https://artinbaghery.github.io/MotionLab/flight.html)
 
-MotionLab is a pair of webcam-controlled browser experiences by Artin Bagheri, a software engineering student at Cyprus International University.
+MotionLab is a collection of webcam-controlled browser experiences by Artin Bagheri, a software engineering student at Cyprus International University.
 
 ## Motion camera
 
 Open the page directly in a modern browser, choose **Enable camera** and allow access. Start with one open palm near the middle of the preview. The mirrored skeleton and **Hand tracked** status confirm detection. Hands mode uses a dedicated MediaPipe Hand Landmarker with CPU inference and does not require your face or shoulders in frame. Crystal Orbit starts in **Full body + face** mode. Look toward the camera with relaxed features for twelve tracked frames. The readout can combine smiles, pursed lips, an open mouth, raised brows, closed eyes and left or right winks. Use **Recalibrate neutral face** after changing your position.
 
 The browser downloads pinned MediaPipe runtimes and model files on first use. First use can take a moment. Video inference runs locally. Stop camera releases the camera. If a browser embedded in another app blocks access, open the page directly in Chrome, Edge, Firefox or Safari.
+
+## Add a tracked scene
+
+Place the camera panel and scripts after your scene markup. The shared tracker creates the preview and Enable camera button and releases the stream on stop or page exit.
+
+```html
+<div data-motion-camera></div>
+<script src="vision.js"></script>
+<script src="my-scene.js"></script>
+```
+
+Connect once in the scene script. The default mode tracks one hand. The fingertip uses normalized, mirrored screen coordinates. Raw landmarks in `hand.points` use the camera coordinate system.
+
+```js
+MotionTracking.connect({
+  onFrame({ hand }) {
+    if (hand) moveCursor(hand.tip.x, hand.tip.y);
+    else hideCursor();
+  }
+});
+```
+
+Implement the two cursor actions in your scene. A frame includes a timestamp in milliseconds, the primary hand, all detected hands, and a set of gesture labels. Each hand includes finger-extension ratios, palm width, and thumb–index distance relative to palm width. Use `handChanged` to reset a drag or steering anchor. An active camera can report an empty frame. Stopping the camera delivers a final frame with `active: false`, `hand: null`, and `signals: null`.
+
+Choose `mode: 'body'` for pose landmarks and raised-arm counts. For calibrated facial expressions, also load `face.js` before the scene script and pass `expressions: true`. The tracker loads MediaPipe when the player enables the camera.
 
 ## Jet Run
 

@@ -18,7 +18,7 @@ function showClue(){
  byId('again').hidden=!complete;byId('skip').hidden=complete;
 }
 function clearHold(){held=0;lastSample=null;byId('hold').value=0;}
-window.puzzleInput=(signals,now,calibrated)=>{
+MotionTracking.connect({mode:'body',expressions:true,onFrame({signals,now,calibrated}){
  if(complete)return;
  if(!signals||!calibrated){clearHold();byId('hint').textContent=signals?'Look at the camera and relax your face to calibrate.':'Enable the camera to continue.';return;}
  if(now-litAt<700)return;
@@ -32,7 +32,7 @@ window.puzzleInput=(signals,now,calibrated)=>{
  byId('hint').textContent='Hold that movement…';
  if(held<duration)return;
  advance(false,now);
-};
+}});
 function advance(skip,now){
  if(complete)return;
  if(skip)skipped.add(page+'-'+star);

@@ -81,3 +81,20 @@ function render(now){
  requestAnimationFrame(render);
 }requestAnimationFrame(render);
 
+
+let anchor=null,grip=false;
+MotionTracking.connect({expressions:true,onFrame({hand,handChanged,active,body,pose,arms,expression}){
+ view.power=arms===2?1:0;
+ byId('bodyState').textContent=!active?'—':!body?'Full body mode':pose?['In frame','One hand raised','Both hands raised'][arms]:'Out of frame';
+ byId('face').textContent=!active?'—':body?expression:'Full body mode';
+ if(handChanged||!hand){anchor=null;grip=false;}
+ if(!hand){byId('action').textContent=active?'Show your palm':'Drag to rotate';return;}
+ const points=hand.points;
+ grip=hand.pinchRatio<(grip?.44:.30);const x=hand.tip.x,y=hand.tip.y;
+ if(grip){if(anchor){const dx=clamp(x-anchor.x,-.12,.12),dy=clamp(y-anchor.y,-.12,.12);
+ aim.yaw+=dx*7;aim.pitch+=dy*6;aim.roll+=((anchor.x-anchor.cx)*dy-(anchor.y-anchor.cy)*dx)*14;anchor.x=x;anchor.y=y;}
+ else anchor={x,y,cx:1-points[0].x,cy:points[0].y};view.manual=true;byId('action').textContent='Rotating';}
+ else {anchor=null;const open=hand.extended>=3;
+ if(open){view.tx=clamp((.5-points[9].x)*3,-1,1);view.ty=clamp((points[9].y-.5)*3,-1,1);}
+ byId('action').textContent=open?'Moving diamond':'Holding position';}
+}});
