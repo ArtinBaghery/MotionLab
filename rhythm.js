@@ -9,11 +9,11 @@
   {label:'C major',root:48,third:4,fifth:7}
  ];
  const scores={
-  break:{kicks:[0,7,10],snares:[4,12],bass:[0,3,6,9,10,14],arp:[1,3,5,7,9,11,13,15],
+  break:{kicks:[0,7,10],snares:[4,12],bass:[[0,0,2.4],[3,2,.8],[6,1,1.3],[9,0,.8],[11,2,1.4],[14,3,1.45]],hats:[0,2,5,6,8,10,13,14],ghost:[3,11],swing:.085,arp:[1,3,5,7,9,11,13,15],
    lead:[0,6,8,11,14],order:[0,1,2,3],transpose:0,bassWave:'triangle',arpWave:'triangle',low:84,high:172},
-  fiesta:{kicks:[0,4,8,12],snares:[4,12],bass:[2,6,10,14],arp:[0,3,6,10,13],
+  fiesta:{kicks:[0,4,8,12],snares:[4,12],bass:[[2,0,1.55],[6,0,1.45],[10,2,1.45],[14,1,.9],[15,2,.68]],hats:[2,6,10,14],ghost:[11],swing:.025,arp:[0,3,6,10,13],
    lead:[2,5,7,10,13,15],order:[0,3,1,3],transpose:2,bassWave:'sawtooth',arpWave:'square',low:124,high:170},
-  lunar:{kicks:[0,9],snares:[8],bass:[0,6,11],arp:[0,3,7,10,14],
+  lunar:{kicks:[0,9],snares:[8],bass:[[0,0,4.7],[6,2,1.55],[9,1,2.35],[13,2,1.65]],hats:[2,5,10,14],ghost:[7,15],swing:.16,arp:[0,3,7,10,14],
    lead:[0,5,12],order:[2,3,0,1],transpose:-2,bassWave:'sine',arpWave:'sine',low:66,high:110}
  };
  let track='break',queued=null;
@@ -22,9 +22,7 @@
   if(enabled){queued=picker.value;get('change').textContent='Switching at the next bar';}
   else {track=picker.value;queued=null;get('change').textContent='';}
  };
- function harmony(bar){
-  return chords[scores[track].order[(column+bar)%4]];
- }
+ let soundingChord=chords[0];
  let x=.08,y=.55,tx=x,ty=y,active=false,pointer=null,audio,bus,filter,enabled=false;
  let last=0,column=0,row=4,beat=0,nextBeat=0,timer=null,noise,bpm=124,layers=0;
  function cell(pos,count,index){
@@ -77,11 +75,11 @@
   src.connect(hp);hp.connect(env);env.connect(bus);src.start(time);src.stop(time+duration);
   src.onended=()=>{src.disconnect();hp.disconnect();env.disconnect();};
  }
- function kick(t){
+ function kick(t,root,tail){
   const osc=audio.createOscillator(),env=audio.createGain();
-  osc.frequency.setValueAtTime(145,t);osc.frequency.exponentialRampToValueAtTime(45,t+.12);
-  env.gain.setValueAtTime(.68,t);env.gain.exponentialRampToValueAtTime(.0001,t+.25);
-  osc.connect(env);env.connect(bus);osc.start(t);osc.stop(t+.26);
+  osc.frequency.setValueAtTime(145,t);osc.frequency.exponentialRampToValueAtTime(440*2**((root-24-69)/12),t+tail*.54);
+  env.gain.setValueAtTime(.68,t);env.gain.exponentialRampToValueAtTime(.0001,t+tail);
+  osc.connect(env);env.connect(bus);osc.start(t);osc.stop(t+tail+.01);
   osc.onended=()=>{osc.disconnect();env.disconnect();};
  }
  function schedule(){
@@ -90,20 +88,39 @@
   while(nextBeat<audio.currentTime+.12){
    const t=nextBeat,step=beat%16,bar=Math.floor(beat/16)%4;
    if(step===0&&queued){track=queued;queued=null;get('change').textContent='';}
-   const score=scores[track],c=harmony(bar),root=c.root+score.transpose,q=15/bpm;
-   if(score.kicks.includes(step)||(bar===3&&step===14))kick(t);
-   if(score.snares.includes(step)){drumNoise(t,1100,.38,.16);note(43,'triangle',.17,.003,.13,t);}
-   if(step%2===0||bar===3&&step>=13)drumNoise(t,6800,step%4===0?.12:.082,step===14?.105:.043);
-   if(score.bass.includes(step)){
-    const offset=step===6?c.fifth:step===14?12:0;
-    note(root-12+offset,score.bassWave,track==='fiesta'?.30:.49,.008,q*(step===0?2.7:1.55),t);
+   const score=scores[track],q=15/bpm;
+   if(step===0)soundingChord=chords[score.order[(column+bar)%4]];
+   const c=soundingChord,root=c.root+score.transpose;
+   const hit=t+(step%2)*q*score.swing;
+   const soft=track==='lunar',dance=track==='fiesta';
+   const turnaround=bar===3&&step===15;
+   if(score.kicks.includes(step))kick(hit,root,Math.min(q*1.7,soft?.27:.20));
+   if(score.snares.includes(step)){
+    drumNoise(hit,soft?1900:1150,soft?.19:.33,Math.min(q*1.35,.17));
+    note(root-5,'triangle',soft?.085:.13,.004,Math.min(q,.105),hit);
+    if(dance)drumNoise(hit+.016,1800,.13,.087);
+   }else if(score.ghost.includes(step)&&(bar%2===1||turnaround)){
+    drumNoise(hit,1600,.065,.052);
    }
-   if(track==='fiesta'&&[3,6,11,14].includes(step))note(75+(step%3)*3,'triangle',.14,.002,.078,t);
+   if(score.hats.includes(step)||turnaround){
+    const accent=step%4===2,open=step===14&&bar%2===1;
+    drumNoise(hit,soft?5300:7200,accent?.105:.055,open?Math.min(q*1.5,.20):.037);
+   }
+   const bass=score.bass.find(event=>event[0]===step);
+   if(bass){
+    const [,degree,gate]=bass;
+    const pitch=root-12+[0,c.third,c.fifth,12][degree];
+    const onKick=score.kicks.includes(step);
+    const start=hit+(onKick?Math.min(.035,q*.24):0);
+    note(pitch,'sine',onKick?.32:.39,.013,q*gate,start);
+    note(pitch+12,score.bassWave,dance?.075:.10,.013,q*gate*.78,start);
+   }
+   if(dance&&[3,6,11,14].includes(step))note(root+24+[0,c.third,c.fifth][step%3],'triangle',.11,.002,.078,hit);
    if(layers>=1&&step%8===0)for(const d of [0,c.third,c.fifth])note(root+d,'sawtooth',.045,.10,q*7.9,t);
-   if(layers>=2&&score.arp.includes(step))note(root+12+[0,c.third,c.fifth,12][Math.floor(step/2)%4],score.arpWave,track==='fiesta'?.09:.18,.007,q*2.4,t);
+   if(layers>=2&&score.arp.includes(step))note(root+12+[0,c.third,c.fifth,12][Math.floor(step/2)%4],score.arpWave,track==='fiesta'?.09:.18,.007,q*2.4,hit);
    if(layers>=3&&score.lead.includes(step)){
     const motif=[0,2,c.third,5,c.fifth,9,10,12],degree=(row+(step===6?2:step===11?1:0))%8;
-    note(root+12+motif[degree],'sine',.22,.034,q*2.8,t);
+    note(root+12+motif[degree],'sine',.22,.034,Math.min(q*2.8,q*(16-step)),hit);
    }
    nextBeat+=q;beat++;
   }
@@ -114,7 +131,7 @@
   column=cell(x,4,column);row=cell(1-y,8,row);
   layers=cell(x,4,layers);bpm=Math.round(scores[track].low+(1-y)*(scores[track].high-scores[track].low));
   const label=enabled?['Drums + bass','+ Strings','+ Strings · Harp','+ Strings · Harp · Flute'][layers]:'Ready to conduct';
-  const chord=harmony(Math.floor(Math.max(0,beat-1)/16)%4);
+  const chord=enabled?soundingChord:chords[scores[track].order[column]];
   const metric=bpm+' BPM · '+['C','D♭','D','E♭','E','F','G♭','G','A♭','A','B♭','B'][(chord.root+scores[track].transpose)%12]+(chord.third===3?' minor':' major');
   if(get('metric').textContent!==metric)get('metric').textContent=metric;
   if(get('reading').textContent!==label)get('reading').textContent=label;
