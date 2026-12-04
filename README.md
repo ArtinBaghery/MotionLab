@@ -6,13 +6,13 @@ MotionLab is a collection of webcam-controlled browser experiences by Artin Bagh
 
 ## Motion camera
 
-Open the page directly in a modern browser, choose **Enable camera** and allow access. Start with one open palm near the middle of the preview. The mirrored skeleton and **Hand tracked** status confirm detection. Hands mode uses a dedicated MediaPipe Hand Landmarker with CPU inference and does not require your face or shoulders in frame. Crystal Orbit starts in **Full body + face** mode. Look toward the camera with relaxed features for twelve tracked frames. The readout can combine smiles, pursed lips, an open mouth, raised brows, closed eyes and left or right winks. Use **Recalibrate neutral face** after changing your position.
+Open the page directly in a modern browser, allow camera access when prompted. Start with one open palm near the middle of the preview. The mirrored skeleton and **Hand tracked** status confirm detection. Hands mode uses a dedicated MediaPipe Hand Landmarker with CPU inference and does not require your face or shoulders in frame. Crystal Orbit starts in **Full body + face** mode. Look toward the camera with relaxed features for twelve tracked frames. The readout can combine smiles, pursed lips, an open mouth, raised brows, closed eyes and left or right winks. Use **Recalibrate neutral face** after changing your position.
 
-The browser downloads pinned MediaPipe runtimes and model files on first use. First use can take a moment. Video inference runs locally. Stop camera releases the camera. If a browser embedded in another app blocks access, open the page directly in Chrome, Edge, Firefox or Safari.
+The browser downloads pinned MediaPipe runtimes and model files on first use. First use can take a moment. Video inference runs locally. The same tab holds one camera stream while you switch scenes. Stop camera releases it and keeps automatic capture off until you choose Enable camera. If a browser embedded in another app blocks access, open the page directly in Chrome, Edge, Firefox or Safari.
 
 ## Add a tracked scene
 
-Place the camera panel and scripts after your scene markup. The shared tracker creates the preview and Enable camera button and releases the stream on stop or page exit.
+Put the scene document in scenes/ with a base URL of ../ and give it a matching top-level page using the session.js shell. Place the camera panel and scripts after your scene markup. The shared tracker creates the preview and Enable camera button and detaches its detector when the scene changes.
 
 ```html
 <div data-motion-camera></div>

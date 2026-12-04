@@ -12,6 +12,7 @@ const MotionTracking=(() => {
    tip:{x:1-points[8].x,y:points[8].y},extended:fingers.filter(r=>r>1.15).length};
  }
  function connect({mode='hands',expressions=false,onFrame}){
+ let owner;try{owner=window.parent.MotionSession;}catch{}
  const mount=document.querySelector('[data-motion-camera]');
  if(mount){
   mount.innerHTML='<div class="preview"><video id="video" playsinline muted></video><canvas id="overlay"></canvas><span id="idle">◎</span></div><button id="camera">Enable camera</button><p id="status" role="status"></p>';
@@ -37,7 +38,7 @@ const MotionTracking=(() => {
  }
  function stop(message){
   const old=session;session=null;video.classList.remove('active');
-  if(old){clearTimeout(old.timer);cancelAnimationFrame(old.frame||0);old.stream?.getTracks().forEach(t=>t.stop());if(!old.busy)closeModel(old);}
+  if(old){clearTimeout(old.timer);cancelAnimationFrame(old.frame||0);if(!owner)old.stream?.getTracks().forEach(t=>t.stop());old.stream?.getVideoTracks()[0]?.removeEventListener('ended',old.ended);if(!old.busy)closeModel(old);}
   video.srcObject=null;ink.clearRect(0,0,overlay.width,overlay.height);byId('idle').hidden=false;
   camera.textContent='Enable camera';statusText(message);lastSide='';faceReader?.reset();
   if(calibrate)calibrate.hidden=true;
@@ -106,14 +107,15 @@ const MotionTracking=(() => {
   camera.textContent='Stop camera';statusText('Waiting for camera permission…');
   try{
    if(!navigator.mediaDevices?.getUserMedia)throw Error('unsupported');
-   const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'user'},width:{ideal:640},height:{ideal:480},frameRate:{ideal:24}},audio:false});
-   if(session!==run){stream.getTracks().forEach(t=>t.stop());return;}
+   const stream=owner?await owner.acquire():await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'user'},width:{ideal:640},height:{ideal:480},frameRate:{ideal:24}},audio:false});
+   if(session!==run){if(!owner)stream.getTracks().forEach(t=>t.stop());return;}
    run.stream=stream;video.muted=true;video.srcObject=stream;await video.play();
    if(session!==run)return;
    video.classList.add('active');byId('idle').hidden=true;
-   stream.getVideoTracks()[0].onended=()=>{if(session===run)stop('Camera disconnected.');};
+   run.ended=()=>{if(session===run){owner?.stop();stop('Camera disconnected.');}};
+   stream.getVideoTracks()[0].addEventListener('ended',run.ended);
    statusText('Camera connected. Loading tracking files…');
-   run.timer=setTimeout(()=>{if(session===run)stop('Tracking timed out. Check your connection and try again.');},90000);
+   run.timer=setTimeout(()=>{if(session===run){owner?.stop();stop('Tracking timed out. Check your connection and try again.');}},90000);
    if(run.body){
     await loadModelScript();if(session!==run)return;
     run.model=new Holistic({locateFile:file=>engineBase+file});
@@ -136,15 +138,16 @@ const MotionTracking=(() => {
        const hint=hand?'Hand tracked':'Show one hand, palm facing the camera';
        if(run.hint!==hint){statusText(hint);run.hint=hint;}
       }
-     }catch{if(session===run)stop(run.body?'Full body tracking failed. Select Hands mode and try again.':'Tracking stopped. Enable the camera to retry.');}
+     }catch{if(session===run){owner?.stop();stop(run.body?'Full body tracking failed. Select Hands mode and try again.':'Tracking stopped. Enable the camera to retry.');}}
      finally{run.busy=false;if(session!==run)closeModel(run);}
     }
     if(session===run)run.frame=requestAnimationFrame(frame);
    }
    run.frame=requestAnimationFrame(frame);
-  }catch(e){if(session===run)stop(cameraError(e));}
+  }catch(e){if(session===run){owner?.stop();stop(cameraError(e));}}
  }
- camera.onclick=()=>session?stop('Camera off.'):start();
+ camera.onclick=()=>{if(session){owner?.stop();stop('Camera off.');}else{owner?.enable();start();}};
+ if(owner?.automatic)start();
  trackingMode?.addEventListener('change',()=>{if(session){stop('Switching tracking mode…');start();}});
  window.addEventListener('pagehide',()=>{if(session)stop('Camera off.');});
  }

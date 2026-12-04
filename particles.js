@@ -7,9 +7,9 @@ const byId=id=>document.getElementById(id);
   ['Solar flare','#ffd06e','#ff9860','#ec597a','#fff3ba'],
   ['Deep ocean','#65defe','#667efc','#a55eea','#d7edff']
  ];
- const capacity=40000;
+ const capacity=2400;
  const x=new Float32Array(capacity),y=new Float32Array(capacity),vx=new Float32Array(capacity),vy=new Float32Array(capacity);
- let width=0,height=0,count=9000,palette=0,last=0,frames=0,total=0;
+ let width=0,height=0,count=1200,palette=0,last=0,frames=0,total=0;
  let tx=.5,ty=.5,cx=.5,cy=.5,mode='Free orbit',pointer=null,tracked=false;
  let pinched=false,open=false,armed=false,lastBurst=-1000,waves=[];
  function seed(first,end){for(let i=first;i<end;i++){x[i]=Math.random()*width;y[i]=Math.random()*height;vx[i]=Math.random()-.5;vy[i]=Math.random()-.5;}}
@@ -55,8 +55,8 @@ const byId=id=>document.getElementById(id);
   total+=Math.min(elapsed,150);frames++;
   if(frames>=60){
    const avg=total/frames,old=count;
-   if(avg>22)count=Math.max(1800,Math.floor(count*.78));
-   else if(avg<18)count=Math.min(capacity,count+1800);
+   if(avg>22)count=Math.max(420,Math.floor(count*.78));
+   else if(avg<18)count=Math.min(capacity,count+120);
    if(count>old)seed(old,count);frames=total=0;
   }
   if(mode==='Free orbit'){tx=.5+Math.sin(now*.00026)*.17;ty=.5+Math.cos(now*.00032)*.12;}
@@ -64,7 +64,7 @@ const byId=id=>document.getElementById(id);
   const px=cx*width,py=cy*height,bh=mode==='Black hole',repel=mode==='Repulsion';
   const attract=bh?125:repel?-86:mode==='Attraction'?74:21,swirl=bh?62:repel?7:35;
   const drag=Math.pow(.979,dt),colors=palettes[palette],reach=Math.min(width,height)*.4;
-  ctx.fillStyle='#080e1b';ctx.fillRect(0,0,width,height);
+  ctx.fillStyle='rgba(8,14,27,'+(1-Math.pow(.78,dt))+')';ctx.fillRect(0,0,width,height);
   for(let group=0;group<4;group++){
    ctx.beginPath();
    for(let i=group;i<count;i+=4){
@@ -86,9 +86,19 @@ const byId=id=>document.getElementById(id);
    ctx.strokeStyle=colors[group+1];ctx.globalAlpha=[.71,.56,.52,.73][group];ctx.lineWidth=group===3?1.35:1;ctx.stroke();
   }
   ctx.globalAlpha=1;
-  if(bh){ctx.beginPath();ctx.ellipse(px,py,22,10,-.48,0,Math.PI*2);ctx.strokeStyle=colors[2];ctx.lineWidth=2;ctx.stroke();ctx.beginPath();ctx.arc(px,py,10,0,Math.PI*2);ctx.fillStyle='#020309';ctx.fill();}
+  if(bh){
+   for(let band=0;band<3;band++){
+    const angle=now*.002+band*2.1,radius=26+band*7;
+    ctx.beginPath();ctx.ellipse(px,py,radius,radius*.42,-.45,angle,angle+Math.PI*1.35);
+    ctx.strokeStyle=colors[band+1];ctx.lineWidth=1.6;ctx.stroke();
+   }
+   ctx.beginPath();ctx.ellipse(px,py,22,10,-.48,0,Math.PI*2);ctx.strokeStyle=colors[2];ctx.lineWidth=2;ctx.stroke();ctx.beginPath();ctx.arc(px,py,10,0,Math.PI*2);ctx.fillStyle='#020309';ctx.fill();}
   waves=waves.filter(w=>now-w.t<720);
-  for(const wave of waves){const t=(now-wave.t)/720;ctx.globalAlpha=1-t;ctx.beginPath();ctx.arc(wave.x,wave.y,8+t*reach*1.5,0,Math.PI*2);ctx.strokeStyle=colors[1];ctx.stroke();}
+  for(const wave of waves){const t=(now-wave.t)/720;ctx.globalAlpha=1-t;ctx.beginPath();ctx.arc(wave.x,wave.y,8+t*reach*1.5,0,Math.PI*2);ctx.strokeStyle=colors[1];ctx.stroke();
+   for(let ray=0;ray<18;ray++){
+    const angle=ray*Math.PI/9+t*.20,radius=10+t*reach*(1.15+.18*Math.cos(ray*7));
+    const dx=Math.cos(angle),dy=Math.sin(angle);ctx.beginPath();ctx.moveTo(wave.x+dx*radius,wave.y+dy*radius);ctx.lineTo(wave.x+dx*(radius+9),wave.y+dy*(radius+9));ctx.stroke();
+   }}
   ctx.globalAlpha=1;
   const label=now-lastBurst<550?'Shockwave':mode;
   if(byId('reading').textContent!==label)byId('reading').textContent=label;
