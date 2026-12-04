@@ -2,9 +2,17 @@
 (() => {
  const get=id=>document.getElementById(id),pad=get('surface'),ctx=pad.getContext('2d',{alpha:false});
  const palettes=[['Aurora','#83ffe1','#67abff','#b599ff','#e1fff7'],['Solar flare','#ffd06e','#ff9860','#ec597a','#fff3ba'],['Deep ocean','#65defe','#667efc','#a55eea','#d7edff']];
- const count=pad.clientWidth<600?900:1500,tau=2*Math.PI;
- const angle=new Float32Array(count),radius=new Float32Array(count),lane=new Float32Array(count),speed=new Float32Array(count),hidden=new Uint8Array(count);
- for(let i=0;i<count;i++){angle[i]=Math.random()*tau;lane[i]=.15+.84*Math.sqrt(Math.random());radius[i]=lane[i];speed[i]=.65+.95*Math.random();}
+ const rings=3,perRing=pad.clientWidth<600?3:4,count=rings*perRing,tau=2*Math.PI;
+ const angle=[],radius=[],lane=[],speed=[],hidden=new Uint8Array(count);
+ for(let i=0;i<count;i++){
+  const ring=Math.floor(i/perRing);
+  angle[i]=(i%perRing)*tau/perRing+ring*.83;lane[i]=radius[i]=.79+.085*ring;speed[i]=.83+.18*ring;
+ }
+ function sphere(x,y,r,color){
+  const light=ctx.createRadialGradient(x-r*.36,y-r*.44,0,x,y,r);
+  light.addColorStop(0,'#ffffff');light.addColorStop(.24,color);light.addColorStop(.72,color+'bd');light.addColorStop(1,'#0a1422');
+  ctx.beginPath();ctx.arc(x,y,r,0,tau);ctx.fillStyle=light;ctx.fill();
+ }
  let tx=.5,ty=.5,cx=.5,cy=.5,last=0,mode='orbit',captured=0,palette=0,touch=null,elapsed=0,tracking=false;
  let pinchSince=null,spreadSince=null;
  function collapse(){
@@ -13,7 +21,7 @@
  }
  function release(){
   mode='burst';elapsed=0;captured=0;hidden.fill(0);pinchSince=null;
-  for(let i=0;i<count;i++){angle[i]=Math.random()*tau;radius[i]=.025*Math.random();}
+  for(let i=0;i<count;i++){radius[i]=.025*Math.random();}
  }
  MotionTracking.connect({onFrame({hand,now}){
   if(touch!==null)return;
@@ -40,26 +48,36 @@
   const follow=1-Math.exp(-dt*13);cx+=(tx-cx)*follow;cy+=(ty-cy)*follow;
   const px=cx*w,py=cy*h,span=Math.min(w,h)*.42,colors=palettes[palette];
   const hole=span*(.09+.065*captured/count);
-  ctx.fillStyle=mode==='collapse'?'#080e1b':'rgba(8,14,27,.42)';ctx.fillRect(0,0,w,h);
-  for(let group=0;group<4;group++){
-   ctx.beginPath();
-   for(let i=group;i<count;i+=4){
+  ctx.fillStyle='#080e1b';ctx.fillRect(0,0,w,h);
+  const items=[];
+  for(let ring=0;ring<rings;ring++){
+   const rotation=ring*Math.PI/3+now*.000075,cs=Math.cos(rotation),sn=Math.sin(rotation);
+   const tilt=.32+.06*Math.sin(now*.00032+ring),depth=Math.sqrt(1-tilt*tilt);
+   const rail=span*lane[ring*perRing];
+   if(mode!=='collapse'){
+    ctx.beginPath();ctx.ellipse(px,py,rail,rail*tilt,rotation,0,tau);
+    ctx.strokeStyle=colors[ring+1]+'55';ctx.lineWidth=1.35;ctx.stroke();
+   }
+   for(let i=ring*perRing;i<(ring+1)*perRing;i++){
     if(hidden[i])continue;
-    const a=angle[i],r=radius[i],s=speed[i],tilt=.60+.28*(i%3)/2;
-    const oldX=Math.cos(a)*r*span,oldY=Math.sin(a)*r*span*tilt;
+    const r=radius[i],s=speed[i];
     if(mode==='collapse'){
      radius[i]=Math.max(0,r-dt*(.26+s*.40+r*.42));angle[i]+=dt*(1.9+s/(.16+r));
     }else if(mode==='burst'){
      radius[i]+=dt*(2.3*s*Math.exp(-elapsed*2.7)+(lane[i]-r)*1.6);angle[i]+=dt*s*.42;
     }else{
-     radius[i]+=(lane[i]*(1+.035*Math.sin(now*.001+i))-r)*(1-Math.exp(-dt*2.5));angle[i]+=dt*s*(group===2?-.72:.82);
+     radius[i]+=(lane[i]-r)*(1-Math.exp(-dt*3));angle[i]+=dt*s*(ring===1?-.86:.92);
     }
-    const nx=Math.cos(angle[i])*radius[i]*span,ny=Math.sin(angle[i])*radius[i]*span*tilt;
-    ctx.moveTo(px+oldX,py+oldY);ctx.lineTo(px+nx+.5,py+ny);
-    if(mode==='collapse'&&nx*nx+ny*ny<=hole*hole){hidden[i]=1;captured++;}
+    const a=angle[i],rr=span*radius[i],u=Math.cos(a)*rr,v=Math.sin(a)*rr*tilt;
+    const dx=u*cs-v*sn,dy=u*sn+v*cs,z=Math.sin(a)*depth;
+    const size=Math.max(4,span*.061)*(1+.29*z);
+    if(mode==='collapse'&&Math.hypot(dx,dy)+size*.45<=hole){hidden[i]=1;captured++;continue;}
+    items.push({x:px+dx,y:py+dy,r:size,color:colors[ring+1],z});
    }
-   ctx.strokeStyle=colors[group+1];ctx.lineWidth=group===3?1.7:1;ctx.stroke();
   }
+  if(mode!=='collapse')items.push({x:px,y:py,r:span*.103,color:colors[4],z:0});
+  items.sort((a,b)=>a.z-b.z);
+  for(const ball of items)sphere(ball.x,ball.y,ball.r,ball.color);
   if(mode==='collapse'){
    const glow=ctx.createRadialGradient(px,py,hole*.8,px,py,hole*2.7);
    glow.addColorStop(0,colors[2]);glow.addColorStop(.38,colors[3]+'44');glow.addColorStop(1,'transparent');
